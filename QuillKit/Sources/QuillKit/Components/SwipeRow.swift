@@ -68,6 +68,9 @@ private struct SwipeRowModifier: ViewModifier {
     /// Ticks only when the finger crosses the line, so settling and committing stay silent.
     @State private var crossings = 0
     @State private var startOffset: CGFloat = 0
+    /// Where the finger has dragged the row. `offset` chases it through a tight spring, so a fast
+    /// flick glides over a few frames instead of jumping.
+    @State private var finger: CGFloat = 0
     @State private var isDragging = false
     @State private var isCommitting = false
     @State private var width: CGFloat = 0
@@ -81,12 +84,19 @@ private struct SwipeRowModifier: ViewModifier {
                 if offset != 0 && !isDragging {
                     Color.clear
                         .contentShape(.rect)
-                        .onTapGesture { settle(to: 0, velocity: 0) }
+                        .onTapGesture { settle(to: 0) }
                 }
             }
             .offset(x: offset)
             .background {
-                SwipeActionsLayer(offset: offset, arm: arm, leading: leading, trailing: trailing, onTap: tap)
+                SwipeActionsLayer(
+                    offset: offset,
+                    arm: arm,
+                    armDistance: armDistance(items(for: offset).count),
+                    leading: leading,
+                    trailing: trailing,
+                    onTap: tap
+                )
             }
             .clipShape(.rect)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -96,11 +106,11 @@ private struct SwipeRowModifier: ViewModifier {
             }
             .onChange(of: coordinator.openID) { _, open in
                 if open != id, offset != 0, !isDragging, !isCommitting {
-                    settle(to: 0, velocity: 0)
+                    settle(to: 0)
                 }
             }
             .onChange(of: isEnabled) { _, enabled in
-                if !enabled, offset != 0 { settle(to: 0, velocity: 0) }
+                if !enabled, offset != 0 { settle(to: 0) }
             }
             .accessibilityActions {
                 ForEach(accessibilityItems) { item in
@@ -161,30 +171,31 @@ private struct SwipeRowModifier: ViewModifier {
     private func changed(_ translation: CGFloat) {
         guard !isCommitting else { return }
         let value = resisted(startOffset + translation)
-        offset = value
+        finger = value
+        withAnimation(Self.follow) { offset = value }
         updateArm(for: value)
     }
 
     private func ended(_ velocity: CGFloat) {
         isDragging = false
         guard !isCommitting else { return }
-        let side = items(for: offset)
-        guard offset != 0, let first = side.first else {
-            settle(to: 0, velocity: velocity)
+        let side = items(for: finger)
+        guard finger != 0, let first = side.first else {
+            settle(to: 0)
             return
         }
-        let sign: CGFloat = offset < 0 ? -1 : 1
+        let sign: CGFloat = finger < 0 ? -1 : 1
         let outward = velocity * sign
         if isArmed && outward > -400 {
-            commit(first, sign: sign, velocity: velocity)
+            commit(first, sign: sign)
             return
         }
         let open = openWidth(side.count)
-        let projected = abs(offset) + outward * 0.15
+        let projected = abs(finger) + outward * 0.15
         if projected > open * 0.6 && outward > -500 {
-            settle(to: sign * open, velocity: velocity)
+            settle(to: sign * open)
         } else {
-            settle(to: 0, velocity: velocity)
+            settle(to: 0)
         }
     }
 
@@ -205,15 +216,21 @@ private struct SwipeRowModifier: ViewModifier {
     private func setArmed(_ armed: Bool) {
         guard armed != isArmed else { return }
         isArmed = armed
-        withAnimation(.spring(duration: 0.36, bounce: 0.32)) { arm = armed ? 1 : 0 }
+        withAnimation(Self.merge) { arm = armed ? 1 : 0 }
     }
 
     // MARK: Motion
 
-    private func settle(to target: CGFloat, velocity: CGFloat) {
-        let distance = target - offset
-        let relative = distance == 0 ? 0 : min(max(velocity / distance, -10), 10)
-        withAnimation(.interpolatingSpring(duration: 0.44, bounce: target == 0 ? 0.1 : 0.18, initialVelocity: relative)) {
+    /// How tightly the row chases the finger: 1:1 on a slow drag, a short glide on a flick.
+    private static let follow = Animation.spring(duration: 0.13, bounce: 0)
+    /// The first action stretching across the others.
+    private static let merge = Animation.spring(duration: 0.42, bounce: 0.22)
+
+    /// Springs merge with the one already running, so the row keeps the speed the finger gave it
+    /// and eases to rest instead of stopping dead.
+    private func settle(to target: CGFloat) {
+        finger = target
+        withAnimation(.spring(duration: 0.5, bounce: target == 0 ? 0.06 : 0.14)) {
             offset = target
         }
         setArmed(false)
@@ -225,21 +242,23 @@ private struct SwipeRowModifier: ViewModifier {
     }
 
     private func tap(_ item: SwipeItem) {
-        commit(item, sign: offset < 0 ? -1 : 1, velocity: 0)
+        commit(item, sign: offset < 0 ? -1 : 1)
     }
 
-    private func commit(_ item: SwipeItem, sign: CGFloat, velocity: CGFloat) {
+    private func commit(_ item: SwipeItem, sign: CGFloat) {
         guard item.removesRow else {
             item.action()
-            settle(to: 0, velocity: velocity)
+            settle(to: 0)
             return
         }
         isCommitting = true
         if !isArmed {
-            withAnimation(.easeOut(duration: 0.16)) { arm = 1 }
+            withAnimation(Self.merge) { arm = 1 }
         }
         let target = sign * (width + Spacing.xs)
-        withAnimation(.easeOut(duration: 0.16)) {
+        finger = target
+        // Merges with the drag's spring, so the row leaves at the flick's speed.
+        withAnimation(.spring(duration: 0.4, bounce: 0), completionCriteria: .logicallyComplete) {
             offset = target
         } completion: {
             item.action()
@@ -249,7 +268,8 @@ private struct SwipeRowModifier: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(700))
                 isCommitting = false
                 isArmed = false
-                withAnimation(.interpolatingSpring(duration: 0.44, bounce: 0.1)) {
+                finger = 0
+                withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
                     offset = 0
                     arm = 0
                 }
@@ -258,64 +278,118 @@ private struct SwipeRowModifier: ViewModifier {
     }
 }
 
-/// The pills behind the row. Animatable, so the pills track the row through every spring frame.
+/// The pills behind the row. Only the offset animates here, so the row chasing the finger never
+/// cuts short the merge, which animates on its own in `SwipePills`.
 private struct SwipeActionsLayer: View, Animatable {
     var offset: CGFloat
-    var arm: CGFloat
+    let arm: CGFloat
+    let armDistance: CGFloat
     let leading: [SwipeItem]
     let trailing: [SwipeItem]
     let onTap: (SwipeItem) -> Void
 
     static let pad: CGFloat = 6
 
-    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(offset, arm) }
-        set {
-            offset = newValue.first
-            arm = newValue.second
-        }
+    nonisolated var animatableData: CGFloat {
+        get { offset }
+        set { offset = newValue }
     }
 
     var body: some View {
         let isTrailing = offset < 0
-        // Left to right on screen. The first action sits at the outer edge, like the system's.
-        let shown: [SwipeItem] = isTrailing ? trailing.reversed() : leading
-        let primaryID = (isTrailing ? trailing : leading).first?.id
-        let reveal = abs(offset)
-        let progress = min(max(arm, 0), 1)
-        let spacing = Self.pad * (1 - progress)
-        let count = CGFloat(max(shown.count, 1))
-        let available = max(0, reveal - 2 * Self.pad - spacing * (count - 1))
-        let even = available / count
+        SwipePills(
+            reveal: abs(offset),
+            isTrailing: isTrailing,
+            arm: arm,
+            armDistance: armDistance,
+            items: isTrailing ? trailing : leading,
+            onTap: onTap
+        )
+        .opacity(abs(offset) > 0.5 ? 1 : 0)
+    }
+}
 
-        GeometryReader { proxy in
-            let pillHeight = max(0, proxy.size.height - 2 * Self.pad)
-            HStack(spacing: spacing) {
-                ForEach(shown) { item in
-                    let isPrimary = item.id == primaryID
-                    let pillWidth = isPrimary ? lerp(even, available, progress) : lerp(even, 0, progress)
-                    pill(item, width: pillWidth, height: pillHeight, isPrimary: isPrimary, isTrailing: isTrailing, progress: progress)
-                }
-            }
-            .padding(.horizontal, Self.pad)
-            .frame(width: reveal, height: proxy.size.height, alignment: isTrailing ? .trailing : .leading)
-            .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
-        }
-        .opacity(reveal > 0.5 ? 1 : 0)
+/// Lays out one side's pills for a given reveal. At the arm line the first action stretches across
+/// the others, which stay in place, shrink and fade underneath it.
+private struct SwipePills: View, Animatable {
+    let reveal: CGFloat
+    let isTrailing: Bool
+    /// 0 while the actions share the space, 1 once the first one covers it. Overshoots with the spring.
+    var arm: CGFloat
+    let armDistance: CGFloat
+    /// The first item is the one a full swipe runs.
+    let items: [SwipeItem]
+    let onTap: (SwipeItem) -> Void
+
+    nonisolated var animatableData: CGFloat {
+        get { arm }
+        set { arm = newValue }
     }
 
-    private func pill(_ item: SwipeItem, width: CGFloat, height fullHeight: CGFloat, isPrimary: Bool, isTrailing: Bool, progress: CGFloat) -> some View {
-        // Starts as a dot, grows into a circle, then stretches into a capsule.
-        let height = min(fullHeight, width)
-        // Centered while the actions share the space; once armed, the icon rides the row's edge.
-        let rowEdge = isTrailing ? min(width / 2, fullHeight / 2) : max(width / 2, width - fullHeight / 2)
-        let iconCenter = lerp(width / 2, rowEdge, isPrimary ? progress : 0)
-        let grow = min(max((width - 10) / max(fullHeight * 0.7, 1), 0.45), 1)
-        let pop = isPrimary ? 1 + 0.18 * sin(.pi * progress) : 1
-        let iconOpacity = min(max((width - 22) / 16, 0), 1)
+    private static let maxRadius: CGFloat = 20
 
+    var body: some View {
+        GeometryReader { proxy in
+            let pad = SwipeActionsLayer.pad
+            let stretch = min(max(arm, -0.2), 1.25)
+            let progress = min(max(arm, 0), 1)
+            // In the last stretch before the line the pills close the gap, so the merge has a lead-in.
+            let lean = smoothstep(armDistance - 36, armDistance, reveal) * (1 - progress)
+            let count = CGFloat(max(items.count, 1))
+            let spacing = pad * (1 - progress) * (1 - 0.7 * lean)
+            let available = max(0, reveal - 2 * pad - spacing * (count - 1))
+            let even = available / count
+            let fullHeight = max(0, proxy.size.height - 2 * pad)
+            let stripMinX = isTrailing ? proxy.size.width - reveal : 0
+
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    // On screen the first action sits at the outer edge, like the system's.
+                    let slot = CGFloat(isTrailing ? items.count - 1 - index : index)
+                    let slotX = stripMinX + pad + slot * (even + spacing)
+                    if index == 0 {
+                        let width = max(0, lerp(even, available, stretch) + lean * 8)
+                        let height = min(fullHeight, width)
+                        let x = isTrailing ? slotX + even - width : slotX
+                        // The icon glides from the middle to the side next to the row.
+                        let nearRow = isTrailing ? min(width / 2, fullHeight / 2) : max(width / 2, width - fullHeight / 2)
+                        let iconX = lerp(width / 2, nearRow, min(max(stretch, 0), 1.15))
+                        let pop = 1 + 0.14 * sin(.pi * progress)
+                        pill(item, width: width, height: height, fullHeight: fullHeight, iconX: iconX, pop: pop, iconOpacity: 1)
+                            .opacity(min(max(width / 18, 0), 1))
+                            .offset(x: x, y: pad + (fullHeight - height) / 2)
+                            .zIndex(1)
+                            .allowsHitTesting(width > 24)
+                    } else {
+                        let height = min(fullHeight, even)
+                        let pull = (isTrailing ? 1 : -1) * even * 0.35 * progress
+                        pill(item, width: even, height: height, fullHeight: fullHeight, iconX: even / 2, pop: 1,
+                             iconOpacity: 1 - smoothstep(0, 0.45, progress))
+                            .scaleEffect(lerp(1, 0.55, progress))
+                            .opacity(min(max(even / 18, 0), 1) * (1 - smoothstep(0.35, 0.9, progress)))
+                            .offset(x: slotX + pull, y: pad + (fullHeight - height) / 2)
+                            .allowsHitTesting(even > 24 && progress < 0.3)
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+
+    private func pill(
+        _ item: SwipeItem,
+        width: CGFloat,
+        height: CGFloat,
+        fullHeight: CGFloat,
+        iconX: CGFloat,
+        pop: CGFloat,
+        iconOpacity: CGFloat
+    ) -> some View {
+        // Starts as a dot, grows into a circle, then a rounded bar with the cards' softer corners.
+        let shape = RoundedRectangle(cornerRadius: min(height / 2, Self.maxRadius), style: .continuous)
+        let grow = min(max((width - 10) / max(fullHeight * 0.7, 1), 0.45), 1)
         return Button { onTap(item) } label: {
-            Capsule()
+            shape
                 .fill(item.tint.gradient)
                 .frame(width: max(width, 0), height: max(height, 0))
                 .overlay(alignment: .leading) {
@@ -324,19 +398,22 @@ private struct SwipeActionsLayer: View, Animatable {
                         .foregroundStyle(Palette.onFill)
                         .frame(width: 32, height: 32)
                         .scaleEffect(grow * pop)
-                        .opacity(iconOpacity)
-                        .offset(x: iconCenter - 16)
+                        .opacity(min(max((width - 22) / 16, 0), 1) * iconOpacity)
+                        .offset(x: iconX - 16)
                 }
-                .contentShape(.capsule)
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .opacity(min(max(width / 18, 0), 1))
-        .allowsHitTesting(width > 24)
         .accessibilityLabel(item.title)
     }
 
     private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
         a + (b - a) * t
+    }
+
+    private func smoothstep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = min(max((x - edge0) / max(edge1 - edge0, 0.0001), 0), 1)
+        return t * t * (3 - 2 * t)
     }
 }
 
