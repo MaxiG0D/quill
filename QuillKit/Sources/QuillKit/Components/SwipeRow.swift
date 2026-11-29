@@ -63,7 +63,9 @@ private struct SwipeRowModifier: ViewModifier {
 
     @State private var offset: CGFloat = 0
     /// 0 while the actions share the space, 1 once the first one has taken it all.
-    @State private var arm: CGFloat = 0
+    @State private var arm = ArmMotion()
+    /// Re-renders the pills once the merge has settled, so their clock stops.
+    @State private var armSettled = 0
     @State private var isArmed = false
     /// Ticks only when the finger crosses the line, so settling and committing stay silent.
     @State private var crossings = 0
@@ -92,6 +94,7 @@ private struct SwipeRowModifier: ViewModifier {
                 SwipeActionsLayer(
                     offset: offset,
                     arm: arm,
+                    armSettled: armSettled,
                     armDistance: armDistance(items(for: offset).count),
                     leading: leading,
                     trailing: trailing,
@@ -99,6 +102,10 @@ private struct SwipeRowModifier: ViewModifier {
                 )
             }
             .clipShape(.rect)
+            .task(id: arm) {
+                try? await Task.sleep(for: .seconds(ArmMotion.settleTime))
+                armSettled &+= 1
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(SwipePan(isEnabled: isEnabled, onBegan: began, onChanged: changed, onEnded: ended))
             .sensoryFeedback(trigger: crossings) { _, _ in
@@ -216,15 +223,13 @@ private struct SwipeRowModifier: ViewModifier {
     private func setArmed(_ armed: Bool) {
         guard armed != isArmed else { return }
         isArmed = armed
-        withAnimation(Self.merge) { arm = armed ? 1 : 0 }
+        arm.retarget(armed ? 1 : 0)
     }
 
     // MARK: Motion
 
     /// How tightly the row chases the finger: 1:1 on a slow drag, a short glide on a flick.
     private static let follow = Animation.spring(duration: 0.13, bounce: 0)
-    /// The first action stretching across the others.
-    private static let merge = Animation.spring(duration: 0.42, bounce: 0.22)
 
     /// Springs merge with the one already running, so the row keeps the speed the finger gave it
     /// and eases to rest instead of stopping dead.
@@ -253,7 +258,7 @@ private struct SwipeRowModifier: ViewModifier {
         }
         isCommitting = true
         if !isArmed {
-            withAnimation(Self.merge) { arm = 1 }
+            arm.retarget(1)
         }
         let target = sign * (width + Spacing.xs)
         finger = target
@@ -269,20 +274,55 @@ private struct SwipeRowModifier: ViewModifier {
                 isCommitting = false
                 isArmed = false
                 finger = 0
+                arm = ArmMotion()
                 withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
                     offset = 0
-                    arm = 0
                 }
             }
         }
     }
 }
 
-/// The pills behind the row. Only the offset animates here, so the row chasing the finger never
-/// cuts short the merge, which animates on its own in `SwipePills`.
+/// The first action stretching across the others, as a spring on its own clock. A SwiftUI animation
+/// here gets cut short by the drag's constant updates, which made the merge snap in one frame.
+struct ArmMotion: Hashable {
+    private var from: CGFloat = 0
+    private var to: CGFloat = 0
+    private var start: Date = .distantPast
+
+    private static let duration: Double = 0.42
+    private static let bounce: Double = 0.22
+    static let settleTime: Double = 0.9
+
+    func value(at date: Date) -> CGFloat {
+        let t = date.timeIntervalSince(start)
+        guard t < Self.settleTime else { return to }
+        let omega = 2 * Double.pi / Self.duration
+        let zeta = 1 - Self.bounce
+        let damped = omega * (1 - zeta * zeta).squareRoot()
+        let remaining = exp(-zeta * omega * t) * (cos(damped * t) + zeta * omega / damped * sin(damped * t))
+        return to + (from - to) * CGFloat(remaining)
+    }
+
+    func isMoving(at date: Date) -> Bool {
+        date.timeIntervalSince(start) < Self.settleTime
+    }
+
+    /// Heads for a new target from wherever the spring is now.
+    mutating func retarget(_ target: CGFloat, now: Date = .now) {
+        guard target != to else { return }
+        from = value(at: now)
+        to = target
+        start = now
+    }
+}
+
+/// The pills behind the row. Only the offset animates through SwiftUI; the merge runs on its own clock.
 private struct SwipeActionsLayer: View, Animatable {
     var offset: CGFloat
-    let arm: CGFloat
+    let arm: ArmMotion
+    /// Changes once the merge settles, so the timeline below re-evaluates and pauses.
+    let armSettled: Int
     let armDistance: CGFloat
     let leading: [SwipeItem]
     let trailing: [SwipeItem]
@@ -297,34 +337,31 @@ private struct SwipeActionsLayer: View, Animatable {
 
     var body: some View {
         let isTrailing = offset < 0
-        SwipePills(
-            reveal: abs(offset),
-            isTrailing: isTrailing,
-            arm: arm,
-            armDistance: armDistance,
-            items: isTrailing ? trailing : leading,
-            onTap: onTap
-        )
+        TimelineView(.animation(paused: !arm.isMoving(at: .now))) { context in
+            SwipePills(
+                reveal: abs(offset),
+                isTrailing: isTrailing,
+                arm: arm.value(at: context.date),
+                armDistance: armDistance,
+                items: isTrailing ? trailing : leading,
+                onTap: onTap
+            )
+        }
         .opacity(abs(offset) > 0.5 ? 1 : 0)
     }
 }
 
 /// Lays out one side's pills for a given reveal. At the arm line the first action stretches across
 /// the others, which stay in place, shrink and fade underneath it.
-private struct SwipePills: View, Animatable {
+private struct SwipePills: View {
     let reveal: CGFloat
     let isTrailing: Bool
     /// 0 while the actions share the space, 1 once the first one covers it. Overshoots with the spring.
-    var arm: CGFloat
+    let arm: CGFloat
     let armDistance: CGFloat
     /// The first item is the one a full swipe runs.
     let items: [SwipeItem]
     let onTap: (SwipeItem) -> Void
-
-    nonisolated var animatableData: CGFloat {
-        get { arm }
-        set { arm = newValue }
-    }
 
     private static let maxRadius: CGFloat = 20
 
