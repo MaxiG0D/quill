@@ -125,6 +125,8 @@ struct ThreadList: View {
         }
         .cardListStyle()
         .scrollContentBackground(.hidden)
+        // Lets a swiped-away row fold its height all the way down before it is removed.
+        .environment(\.defaultMinListRowHeight, 0)
         .contentMargins(.top, topMargin ?? 0, for: .scrollContent)
         .closesSwipeRowsOnScroll()
         .ignoresSafeArea(.container, edges: topMargin == nil ? [] : .top)

@@ -81,6 +81,8 @@ struct SearchResultsList: View {
         }
         .cardListStyle()
         .scrollContentBackground(.hidden)
+        // Lets a swiped-away row fold its height all the way down before it is removed.
+        .environment(\.defaultMinListRowHeight, 0)
         .closesSwipeRowsOnScroll()
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)

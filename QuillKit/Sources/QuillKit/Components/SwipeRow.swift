@@ -76,6 +76,10 @@ private struct SwipeRowModifier: ViewModifier {
     @State private var isDragging = false
     @State private var isCommitting = false
     @State private var width: CGFloat = 0
+    /// The row's natural height, kept from before it starts collapsing.
+    @State private var height: CGFloat = 0
+    /// 0 normally; 1 once a removed row has folded its height away after sliding off.
+    @State private var collapse: CGFloat = 0
 
     private var coordinator: SwipeCoordinator { .shared }
 
@@ -93,6 +97,7 @@ private struct SwipeRowModifier: ViewModifier {
             .background {
                 SwipeActionsLayer(
                     offset: offset,
+                    collapse: collapse,
                     arm: arm,
                     armSettled: armSettled,
                     armDistance: armDistance(items(for: offset).count),
@@ -106,7 +111,14 @@ private struct SwipeRowModifier: ViewModifier {
                 try? await Task.sleep(for: .seconds(ArmMotion.settleTime))
                 armSettled &+= 1
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                width = size.width
+                if collapse == 0 { height = size.height }
+            }
+            // A removed row folds its height away itself, with the pill shrinking in the middle, so
+            // the rows below close the gap smoothly instead of the list cutting the row out.
+            .frame(height: collapse > 0 ? max(height * (1 - collapse), 0) : nil)
+            .clipped()
             .gesture(SwipePan(isEnabled: isEnabled, onBegan: began, onChanged: changed, onEnded: ended))
             .sensoryFeedback(trigger: crossings) { _, _ in
                 isArmed ? .impact(weight: .medium, intensity: 0.9) : .impact(weight: .light, intensity: 0.6)
@@ -263,21 +275,30 @@ private struct SwipeRowModifier: ViewModifier {
         let target = sign * (width + Spacing.xs)
         finger = target
         // Merges with the drag's spring, so the row leaves at the flick's speed.
-        withAnimation(.spring(duration: 0.4, bounce: 0), completionCriteria: .logicallyComplete) {
+        withAnimation(.spring(duration: 0.4, bounce: 0)) {
             offset = target
+        }
+        // The fold starts while the row is still leaving, so the two read as one motion.
+        withAnimation(.spring(duration: 0.36, bounce: 0).delay(0.12), completionCriteria: .logicallyComplete) {
+            collapse = 1
         } completion: {
             item.action()
             if coordinator.openID == id { coordinator.openID = nil }
-            // The row normally leaves with the action. If it stays (the change failed), bring it back.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(700))
-                isCommitting = false
-                isArmed = false
-                finger = 0
-                arm = ArmMotion()
-                withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
-                    offset = 0
-                }
+            restoreIfStillHere()
+        }
+    }
+
+    /// The row normally leaves with the action. If it stays (the change failed), bring it back.
+    private func restoreIfStillHere() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            isCommitting = false
+            isArmed = false
+            finger = 0
+            arm = ArmMotion()
+            withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
+                collapse = 0
+                offset = 0
             }
         }
     }
@@ -320,6 +341,7 @@ struct ArmMotion: Hashable {
 /// The pills behind the row. Only the offset animates through SwiftUI; the merge runs on its own clock.
 private struct SwipeActionsLayer: View, Animatable {
     var offset: CGFloat
+    var collapse: CGFloat
     let arm: ArmMotion
     /// Changes once the merge settles, so the timeline below re-evaluates and pauses.
     let armSettled: Int
@@ -330,9 +352,12 @@ private struct SwipeActionsLayer: View, Animatable {
 
     static let pad: CGFloat = 6
 
-    nonisolated var animatableData: CGFloat {
-        get { offset }
-        set { offset = newValue }
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(offset, collapse) }
+        set {
+            offset = newValue.first
+            collapse = newValue.second
+        }
     }
 
     var body: some View {
@@ -341,6 +366,7 @@ private struct SwipeActionsLayer: View, Animatable {
             SwipePills(
                 reveal: abs(offset),
                 isTrailing: isTrailing,
+                collapse: min(max(collapse, 0), 1),
                 arm: arm.value(at: context.date),
                 armDistance: armDistance,
                 items: isTrailing ? trailing : leading,
@@ -356,6 +382,8 @@ private struct SwipeActionsLayer: View, Animatable {
 private struct SwipePills: View {
     let reveal: CGFloat
     let isTrailing: Bool
+    /// Squeezes the pills toward the middle as a removed row folds away.
+    let collapse: CGFloat
     /// 0 while the actions share the space, 1 once the first one covers it. Overshoots with the spring.
     let arm: CGFloat
     let armDistance: CGFloat
@@ -376,7 +404,8 @@ private struct SwipePills: View {
             let spacing = pad * (1 - progress) * (1 - 0.7 * lean)
             let available = max(0, reveal - 2 * pad - spacing * (count - 1))
             let even = available / count
-            let fullHeight = max(0, proxy.size.height - 2 * pad)
+            let fullHeight = max(0, (proxy.size.height - 2 * pad) * (1 - collapse))
+            let midY = proxy.size.height / 2
             let stripMinX = isTrailing ? proxy.size.width - reveal : 0
 
             ZStack(alignment: .topLeading) {
@@ -394,7 +423,7 @@ private struct SwipePills: View {
                         let pop = 1 + 0.14 * sin(.pi * progress)
                         pill(item, width: width, height: height, fullHeight: fullHeight, iconX: iconX, pop: pop, iconOpacity: 1)
                             .opacity(min(max(width / 18, 0), 1))
-                            .offset(x: x, y: pad + (fullHeight - height) / 2)
+                            .offset(x: x, y: midY - height / 2)
                             .zIndex(1)
                             .allowsHitTesting(width > 24)
                     } else {
@@ -404,7 +433,7 @@ private struct SwipePills: View {
                              iconOpacity: 1 - smoothstep(0, 0.45, progress))
                             .scaleEffect(lerp(1, 0.55, progress))
                             .opacity(min(max(even / 18, 0), 1) * (1 - smoothstep(0.35, 0.9, progress)))
-                            .offset(x: slotX + pull, y: pad + (fullHeight - height) / 2)
+                            .offset(x: slotX + pull, y: midY - height / 2)
                             .allowsHitTesting(even > 24 && progress < 0.3)
                     }
                 }
@@ -434,7 +463,7 @@ private struct SwipePills: View {
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Palette.onFill)
                         .frame(width: 32, height: 32)
-                        .scaleEffect(grow * pop)
+                        .scaleEffect(grow * pop * (1 - collapse))
                         .opacity(min(max((width - 22) / 16, 0), 1) * iconOpacity)
                         .offset(x: iconX - 16)
                 }
