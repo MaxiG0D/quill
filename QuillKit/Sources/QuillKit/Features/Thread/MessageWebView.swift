@@ -122,6 +122,12 @@ struct MessageWebView {
             if isReady {
                 isReady = false
             }
+            // The sender's own Dark Mode styles follow the view's appearance, not the app's.
+            #if canImport(UIKit)
+            view.overrideUserInterfaceStyle = darkAdapted ? .dark : .light
+            #else
+            view.appearance = NSAppearance(named: darkAdapted ? .darkAqua : .aqua)
+            #endif
             view.loadHTMLString(HTMLDocument.page(for: html, darkAdapted: darkAdapted), baseURL: nil)
         } else if coordinator.width != width {
             coordinator.width = width
@@ -147,7 +153,8 @@ struct MessageWebView {
 
         /// Measures the page. It is shown once nothing still loading can move it, or when asked to regardless.
         func fit(_ view: WKWebView, revealing: Bool = false) {
-            view.evaluateJavaScript(HTMLDocument.fitScript(width: view.bounds.width)) { [weak self] result, _ in
+            let script = (darkAdapted ? HTMLDocument.adaptScript : "") + HTMLDocument.fitScript(width: view.bounds.width)
+            view.evaluateJavaScript(script) { [weak self] result, _ in
                 let values = result as? [NSNumber] ?? []
                 if let height = values.first?.doubleValue, height > 0 {
                     self?.report(height)

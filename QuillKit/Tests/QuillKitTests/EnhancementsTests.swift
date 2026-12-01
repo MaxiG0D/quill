@@ -172,9 +172,16 @@ struct EnhancementsTests {
         let light = HTMLDocument.page(for: "<p>Newsletter</p>", darkAdapted: false)
         let dark = HTMLDocument.page(for: "<p>Newsletter</p>", darkAdapted: true)
         #expect(light.contains("light only"))
-        #expect(!light.contains("invert(0.92)"))
-        #expect(dark.contains("invert(0.92)"))
-        #expect(dark.contains("img, video, picture, svg"))
+        #expect(light.contains("background: #fff"))
+        #expect(dark.contains("light only"))
+        #expect(dark.contains("background: #141a19"))
+        #expect(!dark.contains("filter"))
+
+        let ownDark = "<style>@media (prefers-color-scheme: dark) { p { color: #eee } }</style><p>Hi</p>"
+        #expect(HTMLDocument.page(for: ownDark, darkAdapted: true).contains("\"light dark\""))
+        #expect(HTMLDocument.page(for: ownDark, darkAdapted: false).contains("\"light only\""))
+        let nestedScheme = #"<meta name="color-scheme" content="light dark"><p>Hi</p>"#
+        #expect(!HTMLDocument.page(for: nestedScheme).contains(#"content="light dark""#))
     }
 
     @Test func printableHTMLIncludesSubjectAndMessages() throws {

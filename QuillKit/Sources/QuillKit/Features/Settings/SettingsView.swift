@@ -89,14 +89,9 @@ struct SettingsView: View {
                 }
                 Divider().overlay(Palette.separator)
                 Toggle(isOn: $preferences.darkModeHTML) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Dark Mode for HTML Emails")
-                            .font(.body)
-                            .foregroundStyle(Palette.label)
-                        Text("Adapt light-background newsletters when Dark Mode is active.")
-                            .textRole(.meta)
-                            .foregroundStyle(Palette.secondaryLabel)
-                    }
+                    Text("Dark Mode for HTML Emails")
+                        .font(.body)
+                        .foregroundStyle(Palette.label)
                 }
                 Divider().overlay(Palette.separator)
                 MapsAppPicker()
