@@ -281,6 +281,7 @@ struct ThreadColumn: View {
             .padding(.horizontal, Spacing.xs)
             .padding(.bottom, Metrics.listBottomPadding)
         }
+        .closesSwipeRowsOnScroll()
         #else
         List {
             content()

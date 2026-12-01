@@ -1,6 +1,8 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// One action revealed behind a swiped row. The first item on a side is the one a full swipe runs.
@@ -17,21 +19,15 @@ struct SwipeItem: Identifiable {
 
 extension View {
     /// Closes an open swipe row as soon as the list starts scrolling.
-    @ViewBuilder
     func closesSwipeRowsOnScroll() -> some View {
-        #if os(iOS)
         onScrollPhaseChange { _, phase in
             if phase == .interacting, SwipeCoordinator.shared.openID != nil {
                 SwipeCoordinator.shared.openID = nil
             }
         }
-        #else
-        self
-        #endif
     }
 }
 
-#if os(iOS)
 /// Keeps a single row open at a time, and closes it when the list scrolls.
 @MainActor @Observable
 final class SwipeCoordinator {
@@ -40,7 +36,7 @@ final class SwipeCoordinator {
 }
 
 extension View {
-    /// Swipe actions with a pill that follows the finger. The modifier owns the row's insets, so the
+    /// Swipe actions with a pill that follows the finger, or two fingers on a Mac trackpad. The modifier owns the row's insets, so the
     /// row slides across the whole cell and the pill fills exactly the space it leaves behind.
     func swipeRow(
         id: String,
@@ -119,9 +115,13 @@ private struct SwipeRowModifier: ViewModifier {
             // the rows below close the gap smoothly instead of the list cutting the row out.
             .frame(height: collapse > 0 ? max(height * (1 - collapse), 0) : nil)
             .clipped()
-            .gesture(SwipePan(isEnabled: isEnabled, onBegan: began, onChanged: changed, onEnded: ended))
+            .swipeGesture(isEnabled: isEnabled, onBegan: began, onChanged: changed, onEnded: ended)
             .sensoryFeedback(trigger: crossings) { _, _ in
+                #if os(iOS)
                 isArmed ? .impact(weight: .medium, intensity: 0.9) : .impact(weight: .light, intensity: 0.6)
+                #else
+                isArmed ? .levelChange : nil
+                #endif
             }
             .onChange(of: coordinator.openID) { _, open in
                 if open != id, offset != 0, !isDragging, !isCommitting {
@@ -483,6 +483,24 @@ private struct SwipePills: View {
     }
 }
 
+private extension View {
+    /// The sideways drag that moves a row: a touch pan on iOS, a two-finger trackpad swipe on the Mac.
+    @ViewBuilder
+    func swipeGesture(
+        isEnabled: Bool,
+        onBegan: @escaping () -> Void,
+        onChanged: @escaping (CGFloat) -> Void,
+        onEnded: @escaping (CGFloat) -> Void
+    ) -> some View {
+        #if os(iOS)
+        gesture(SwipePan(isEnabled: isEnabled, onBegan: onBegan, onChanged: onChanged, onEnded: onEnded))
+        #else
+        background(TrackpadSwipe(isEnabled: isEnabled, onBegan: onBegan, onChanged: onChanged, onEnded: onEnded))
+        #endif
+    }
+}
+
+#if os(iOS)
 /// A horizontal pan that only starts when the finger moves sideways, so vertical scrolling stays free.
 private struct SwipePan: UIGestureRecognizerRepresentable {
     var isEnabled: Bool
@@ -530,6 +548,130 @@ private struct SwipePan: UIGestureRecognizerRepresentable {
             let velocity = pan.velocity(in: pan.view)
             return abs(velocity.x) > abs(velocity.y) * 1.3
         }
+    }
+}
+#endif
+
+#if os(macOS)
+/// Two-finger trackpad swipes over the row. AppKit has no sideways scroll gesture for SwiftUI, so this
+/// watches the window's scroll events and claims the ones that start sideways over this row; vertical
+/// scrolling, mouse wheels and momentum pass through to the list untouched.
+private struct TrackpadSwipe: NSViewRepresentable {
+    var isEnabled: Bool
+    var onBegan: () -> Void
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> TrackpadSwipeView {
+        let view = TrackpadSwipeView()
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: TrackpadSwipeView, context: Context) {
+        view.isEnabled = isEnabled
+        view.onBegan = onBegan
+        view.onChanged = onChanged
+        view.onEnded = onEnded
+    }
+
+    static func dismantleNSView(_ view: TrackpadSwipeView, coordinator: ()) {
+        view.stopMonitoring()
+    }
+}
+
+final class TrackpadSwipeView: NSView {
+    var isEnabled = true
+    var onBegan: () -> Void = {}
+    var onChanged: (CGFloat) -> Void = { _ in }
+    var onEnded: (CGFloat) -> Void = { _ in }
+
+    private enum Phase { case idle, deciding, tracking, ignoring }
+    private var phase = Phase.idle
+    private var translation = CGSize.zero
+    private var samples: [(time: TimeInterval, x: CGFloat)] = []
+    private var monitor: Any?
+
+    /// Clicks and hovers go to the row above.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { stopMonitoring() } else { startMonitoring() }
+    }
+
+    private func startMonitoring() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self else { return event }
+            return self.handle(event) ? nil : event
+        }
+    }
+
+    func stopMonitoring() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if phase == .tracking { onEnded(0) }
+        phase = .idle
+    }
+
+    /// Returns true when the event belongs to a sideways swipe on this row, so the list doesn't scroll.
+    private func handle(_ event: NSEvent) -> Bool {
+        guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty else { return false }
+        // Content follows the fingers with natural scrolling, and the row moves like content.
+        let delta = CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY)
+
+        if event.phase.contains(.began) {
+            phase = isEnabled && isUnderPointer(event) ? .deciding : .idle
+            translation = .zero
+            samples = []
+        }
+
+        switch phase {
+        case .idle, .ignoring:
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) { phase = .idle }
+            return false
+        case .deciding:
+            translation.width += delta.width
+            translation.height += delta.height
+            if abs(translation.width) > 4, abs(translation.width) > abs(translation.height) * 1.3 {
+                phase = .tracking
+                onBegan()
+                record(event)
+                onChanged(translation.width)
+                return true
+            }
+            if abs(translation.height) > 4 || event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                phase = .ignoring
+            }
+            return false
+        case .tracking:
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                phase = .idle
+                onEnded(event.phase.contains(.cancelled) ? 0 : velocity())
+                return true
+            }
+            translation.width += delta.width
+            record(event)
+            onChanged(translation.width)
+            return true
+        }
+    }
+
+    private func isUnderPointer(_ event: NSEvent) -> Bool {
+        guard event.window === window else { return false }
+        return bounds.contains(convert(event.locationInWindow, from: nil))
+    }
+
+    private func record(_ event: NSEvent) {
+        samples.append((event.timestamp, translation.width))
+        samples.removeAll { event.timestamp - $0.time > 0.08 }
+    }
+
+    /// Points per second over the last few events, like a touch pan's velocity.
+    private func velocity() -> CGFloat {
+        guard let first = samples.first, let last = samples.last, last.time > first.time else { return 0 }
+        return (last.x - first.x) / CGFloat(last.time - first.time)
     }
 }
 #endif

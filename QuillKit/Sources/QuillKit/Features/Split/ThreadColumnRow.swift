@@ -28,7 +28,9 @@ struct ThreadColumnRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .animation(Motion.quick, value: isSelected)
         .animation(Motion.quick, value: isHovering)
-        #if !os(macOS)
+        #if os(macOS)
+        .threadSwipeActions(thread, insets: EdgeInsets())
+        #else
         .threadSwipeActions(thread, insets: .columnRow)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

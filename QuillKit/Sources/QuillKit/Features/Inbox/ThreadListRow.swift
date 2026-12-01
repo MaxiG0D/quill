@@ -57,7 +57,6 @@ struct ThreadSwipeActions: ViewModifier {
     private var prefs: MailPreferences { .shared }
 
     func body(content: Content) -> some View {
-        #if os(iOS)
         content
             .swipeRow(
                 id: thread.id,
@@ -66,27 +65,7 @@ struct ThreadSwipeActions: ViewModifier {
                 leading: items(prefs.leadingSwipe, prefs.leadingSecondarySwipe),
                 trailing: items(prefs.trailingSwipe, prefs.trailingSecondarySwipe)
             )
-        #else
-        content
-            .listRowInsets(insets)
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                buttons(items(prefs.trailingSwipe, prefs.trailingSecondarySwipe))
-            }
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                buttons(items(prefs.leadingSwipe, prefs.leadingSecondarySwipe))
-            }
-        #endif
     }
-
-    #if !os(iOS)
-    @ViewBuilder
-    private func buttons(_ items: [SwipeItem]) -> some View {
-        ForEach(items) { item in
-            Button(item.title, systemImage: item.symbol, role: item.removesRow ? .destructive : nil, action: item.action)
-                .tint(item.tint)
-        }
-    }
-    #endif
 
     private func items(_ primary: SwipeAction, _ secondary: SwipeAction) -> [SwipeItem] {
         let first = item(for: primary)
