@@ -40,10 +40,8 @@ struct RootView: View {
             }
         }
         .quickLookPreview($router.previewAttachmentURL)
-        .alert("Something Went Wrong", isPresented: $isShowingAlert) {
+        .alert(store.alert ?? "", isPresented: $isShowingAlert) {
             Button("OK", action: clearAlert)
-        } message: {
-            Text(store.alert ?? "")
         }
         .onChange(of: store.alert) {
             isShowingAlert = store.alert != nil

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Signs in to Google and hands out access tokens, refreshing them as they run out.
 actor GoogleAuth {
@@ -9,13 +10,13 @@ actor GoogleAuth {
     private let clock: @Sendable () -> Date
 
     private var token: OAuthToken?
-    private var hasLoaded = false
     private var refresh: Task<OAuthToken, any Error>?
     private var signedOutHandler: (@Sendable () async -> Void)?
 
     private static let authorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
     private static let tokenURL = "https://oauth2.googleapis.com/token"
     private static let revokeURL = "https://oauth2.googleapis.com/revoke"
+    private static let log = Logger(subsystem: "com.maxig0d.quill", category: "auth")
 
     init(
         client: GoogleClient,
@@ -29,13 +30,14 @@ actor GoogleAuth {
         self.clock = clock
     }
 
-    /// Called when Google withdraws the sign-in, so the app can return to the sign-in screen.
+    /// Called when the sign-in is gone, withdrawn by Google or missing from the keychain, so the
+    /// app can return to the sign-in screen.
     func onSignedOut(_ handler: @escaping @Sendable () async -> Void) {
         signedOutHandler = handler
     }
 
     func isSignedIn() async -> Bool {
-        await current() != nil
+        (try? await current()) != nil
     }
 
     /// The page where the person approves the sign-in.
@@ -96,9 +98,7 @@ actor GoogleAuth {
 
     /// Forces a fresh access token from Google, used when an API call returns HTTP 401 before local expiry.
     func forceRefreshAccessToken() async throws -> String {
-        guard let token = await current() else {
-            throw GoogleAuthError.signedOut
-        }
+        let token = try await signedInToken()
         if let refresh {
             return try await refresh.value.accessToken
         }
@@ -110,9 +110,7 @@ actor GoogleAuth {
 
     /// The account's tokens, with an access token that is good for at least the next minute.
     func credentials() async throws -> OAuthToken {
-        guard let token = await current() else {
-            throw GoogleAuthError.signedOut
-        }
+        let token = try await signedInToken()
         if token.isFresh(at: clock()) {
             return token
         }
@@ -127,7 +125,7 @@ actor GoogleAuth {
 
     /// Forgets the account here and asks Google to withdraw the token.
     func signOut() async {
-        let token = await current()
+        let token = try? await current()
         await forget()
         guard let token, let url = URL(string: Self.revokeURL) else { return }
         var request = URLRequest(url: url)
@@ -137,23 +135,37 @@ actor GoogleAuth {
         _ = try? await http.send(request)
     }
 
-    private func current() async -> OAuthToken? {
-        if !hasLoaded {
-            token = try? await tokens.load()
-            hasLoaded = true
+    /// The kept token. Read from the store until one is found, so a sign-in saved by another
+    /// instance, or a keychain read that failed once, is picked up on the next call.
+    private func current() async throws -> OAuthToken? {
+        if token == nil {
+            do {
+                token = try await tokens.load()
+            } catch {
+                Self.log.error("Token could not be read: \(String(describing: error), privacy: .public)")
+                throw error
+            }
         }
         return token
     }
 
+    /// The kept token, or the sign-in screen when there is none.
+    private func signedInToken() async throws -> OAuthToken {
+        if let token = try await current() {
+            return token
+        }
+        Self.log.error("No token is kept; asking for a sign-in")
+        await signedOutHandler?()
+        throw GoogleAuthError.signedOut
+    }
+
     private func store(_ token: OAuthToken) async throws {
         self.token = token
-        hasLoaded = true
         try await tokens.save(token)
     }
 
     private func forget() async {
         token = nil
-        hasLoaded = true
         try? await tokens.clear()
     }
 
@@ -172,6 +184,7 @@ actor GoogleAuth {
             try await store(token)
             return token
         } catch GoogleAuthError.signedOut {
+            Self.log.error("Google withdrew the sign-in")
             await forget()
             await signedOutHandler?()
             throw GoogleAuthError.signedOut

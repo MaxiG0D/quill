@@ -168,10 +168,8 @@ struct ComposeView: View {
         }
         .animation(Motion.list, value: draft.attachments)
         .interactiveDismissDisabled(isDirty)
-        .alert("Something Went Wrong", isPresented: isShowingError) {
+        .alert(errorMessage ?? "", isPresented: isShowingError) {
             Button("OK") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
         }
         .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: attach)
         .onChange(of: photo) {

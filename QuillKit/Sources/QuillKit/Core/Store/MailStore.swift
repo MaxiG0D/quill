@@ -364,7 +364,7 @@ final class MailStore {
             if threads.isEmpty && phase != .loaded {
                 phase = .failed(Self.describe(error))
             } else if !isQuiet {
-                alert = Self.describe(error)
+                report(error)
             }
         }
     }
@@ -381,6 +381,12 @@ final class MailStore {
             guard !Task.isCancelled else { return }
             await self?.fetch(isQuiet: true)
         }
+    }
+
+    /// Tells the person about a failure, except a lost sign-in: that one opens the sign-in screen.
+    func report(_ error: any Error) {
+        guard (error as? GoogleAuthError) != .signedOut else { return }
+        alert = Self.describe(error)
     }
 
     /// An error in words. A decoding failure says which field it tripped on, which its
@@ -549,7 +555,7 @@ final class MailStore {
                     noteMutation(for: id, removed: false)
                     syncNotifications()
                 }
-                alert = error.localizedDescription
+                report(error)
             }
         }
     }
@@ -579,7 +585,7 @@ final class MailStore {
                 threads += trashed.filter { !existing.contains($0.id) }
                 for id in ids { noteMutation(for: id, removed: false) }
                 syncNotifications()
-                alert = error.localizedDescription
+                report(error)
             }
         }
     }
@@ -606,7 +612,7 @@ final class MailStore {
                     if hasSearchQuery { refreshSearchResults() }
                     syncNotifications()
                 }
-                alert = error.localizedDescription
+                report(error)
             }
         }
     }
@@ -709,7 +715,7 @@ final class MailStore {
             labels.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             haptic = HapticCue(kind: .success)
         } catch {
-            alert = error.localizedDescription
+            report(error)
             haptic = HapticCue(kind: .warning)
         }
     }
@@ -725,7 +731,7 @@ final class MailStore {
             }
             haptic = HapticCue(kind: .selection)
         } catch {
-            alert = error.localizedDescription
+            report(error)
             haptic = HapticCue(kind: .warning)
         }
     }
@@ -742,7 +748,7 @@ final class MailStore {
             }
             haptic = HapticCue(kind: .warning)
         } catch {
-            alert = error.localizedDescription
+            report(error)
             haptic = HapticCue(kind: .warning)
         }
     }
@@ -761,7 +767,7 @@ final class MailStore {
                 hasMoreThreads = page.hasMore
             }
         } catch {
-            alert = error.localizedDescription
+            report(error)
         }
     }
 
@@ -911,7 +917,7 @@ final class MailStore {
                 return false
             }
         } catch {
-            alert = error.localizedDescription
+            report(error)
             haptic = HapticCue(kind: .warning)
             return false
         }
@@ -943,7 +949,7 @@ final class MailStore {
                         threads.removeAll { $0.id == previous.id }
                         noteMutation(for: previous.id, removed: true)
                         syncNotifications()
-                        alert = error.localizedDescription
+                        report(error)
                     }
                 }
                 continue
@@ -1054,7 +1060,7 @@ final class MailStore {
                     }
                     syncNotifications()
                 }
-                alert = error.localizedDescription
+                report(error)
             }
         }
         pendingMutations[id] = task
@@ -1169,7 +1175,7 @@ final class MailStore {
         do {
             sentThreadID = try await service.sendDraft(draft)
         } catch {
-            alert = error.localizedDescription
+            report(error)
             haptic = HapticCue(kind: .warning)
             return false
         }
@@ -1221,7 +1227,7 @@ final class MailStore {
                     }
                 }
             } catch {
-                alert = error.localizedDescription
+                report(error)
             }
         }
     }

@@ -262,8 +262,8 @@ final class AccountSession {
 
     private func openAccount(auth: GoogleAuth, archiveFilename: String) async {
         self.auth = auth
-        await auth.onSignedOut { [weak self] in
-            await self?.close(reason: "Your Google sign-in expired. Please sign in again.")
+        await auth.onSignedOut { [weak self, weak auth] in
+            await self?.signedOut(auth)
         }
         open(with: auth, archiveFile: MailArchiveFile.named(archiveFilename))
     }
@@ -378,14 +378,18 @@ final class AccountSession {
         store = nil
     }
 
+    /// The sign-in is gone: back to the sign-in screen, unless an earlier account's leftover work
+    /// is the one reporting it.
+    private func signedOut(_ reporter: GoogleAuth?) async {
+        guard let reporter, reporter === auth, phase == .ready else { return }
+        await close()
+    }
+
     /// Returns to the sign-in screen and removes the account's mail from the device.
-    private func close(reason: String? = nil) async {
+    private func close() async {
         await tearDownActiveSession(eraseArchive: true)
         activeAccountID = nil
         phase = .signedOut
-        if let reason {
-            alert = reason
-        }
     }
 }
 

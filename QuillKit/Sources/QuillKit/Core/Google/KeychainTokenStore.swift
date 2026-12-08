@@ -12,9 +12,11 @@ struct KeychainTokenStore: TokenStore {
         }
         #if os(macOS)
         // One-time move from the old login keychain, whose access list is tied to the code signature
-        // and asks for the keychain password after every re-sign.
+        // and asks for the keychain password after every re-sign. The old copy goes first: a delete
+        // made after the save could reach the new copy too.
         if let data = try read(legacyItem) {
             let token = try JSONDecoder().decode(OAuthToken.self, from: data)
+            SecItemDelete(legacyItem as CFDictionary)
             try await save(token)
             return token
         }
@@ -32,9 +34,6 @@ struct KeychainTokenStore: TokenStore {
         guard status == errSecSuccess else {
             throw KeychainError(status: status)
         }
-        #if os(macOS)
-        SecItemDelete(legacyItem as CFDictionary)
-        #endif
     }
 
     func clear() async throws {
@@ -64,12 +63,20 @@ struct KeychainTokenStore: TokenStore {
 
     /// Data protection keychain: no per-app access list, so re-signed builds never prompt on macOS.
     private var item: [String: Any] {
-        var query = legacyItem
+        var query = base
         query[kSecUseDataProtectionKeychain as String] = true
         return query
     }
 
+    /// The old login keychain item. On macOS a query that leaves the keychain unnamed can also
+    /// reach the data protection copy, so this one names the login keychain.
     private var legacyItem: [String: Any] {
+        var query = base
+        query[kSecUseDataProtectionKeychain as String] = false
+        return query
+    }
+
+    private var base: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

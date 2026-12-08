@@ -103,6 +103,26 @@ struct GoogleAuthTests {
         #expect(await wasTold.isRaised)
         #expect(await auth.isSignedIn() == false)
     }
+
+    @Test func aMissingTokenOpensTheSignInScreen() async throws {
+        let auth = GoogleAuth(client: GmailFixture.client, http: StubHTTP(), tokens: MemoryTokenStore(nil))
+        let wasTold = Flag()
+        await auth.onSignedOut { await wasTold.raise() }
+
+        await #expect(throws: GoogleAuthError.signedOut) {
+            _ = try await auth.accessToken()
+        }
+        #expect(await wasTold.isRaised)
+    }
+
+    @Test func aTokenSavedElsewhereIsPickedUp() async throws {
+        let tokens = MemoryTokenStore(nil)
+        let auth = GoogleAuth(client: GmailFixture.client, http: StubHTTP(), tokens: tokens)
+        #expect(await auth.isSignedIn() == false)
+
+        try await tokens.save(GmailFixture.token(expiresIn: 3600))
+        #expect(await auth.isSignedIn())
+    }
 }
 
 actor Flag {

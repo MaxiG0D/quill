@@ -146,7 +146,7 @@ struct MessageBody: View {
             downloadedURLs[attachment.id] = fileURL
             return fileURL
         } catch {
-            store.alert = error.localizedDescription
+            store.report(error)
             return nil
         }
     }

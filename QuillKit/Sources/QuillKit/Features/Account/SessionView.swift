@@ -29,10 +29,8 @@ struct SessionView: View {
         .task {
             await session.restore()
         }
-        .alert("Couldn’t Sign In", isPresented: $isShowingAlert) {
+        .alert(session.alert ?? "", isPresented: $isShowingAlert) {
             Button("OK", action: clearAlert)
-        } message: {
-            Text(session.alert ?? "")
         }
         .onChange(of: session.alert) {
             isShowingAlert = session.alert != nil
