@@ -15,6 +15,10 @@ struct RootView: View {
     @State private var isFindingRequested = false
     private var taps: NotificationTaps { .shared }
 
+    private var alertTitle: Text {
+        Text(verbatim: store.alert ?? "")
+    }
+
     var body: some View {
         @Bindable var router = router
         Group {
@@ -40,7 +44,7 @@ struct RootView: View {
             }
         }
         .quickLookPreview($router.previewAttachmentURL)
-        .alert(store.alert ?? "", isPresented: $isShowingAlert) {
+        .alert(alertTitle, isPresented: $isShowingAlert) {
             Button("OK", action: clearAlert)
         }
         .onChange(of: store.alert) {

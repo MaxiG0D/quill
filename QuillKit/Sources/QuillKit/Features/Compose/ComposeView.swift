@@ -41,6 +41,10 @@ struct ComposeView: View {
         _showsQuoted = State(initialValue: prepared.isForward)
     }
 
+    private var errorTitle: Text {
+        Text(verbatim: errorMessage ?? "")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ComposeHeader(
@@ -168,7 +172,7 @@ struct ComposeView: View {
         }
         .animation(Motion.list, value: draft.attachments)
         .interactiveDismissDisabled(isDirty)
-        .alert(errorMessage ?? "", isPresented: isShowingError) {
+        .alert(errorTitle, isPresented: isShowingError) {
             Button("OK") { errorMessage = nil }
         }
         .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: true, onCompletion: attach)

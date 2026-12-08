@@ -6,6 +6,10 @@ struct SessionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isShowingAlert = false
 
+    private var alertTitle: Text {
+        Text(verbatim: session.alert ?? "")
+    }
+
     var body: some View {
         ZStack {
             switch session.phase {
@@ -29,7 +33,7 @@ struct SessionView: View {
         .task {
             await session.restore()
         }
-        .alert(session.alert ?? "", isPresented: $isShowingAlert) {
+        .alert(alertTitle, isPresented: $isShowingAlert) {
             Button("OK", action: clearAlert)
         }
         .onChange(of: session.alert) {
