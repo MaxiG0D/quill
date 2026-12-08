@@ -63,11 +63,6 @@ struct SearchResultsList: View {
                         .contextMenu {
                             ThreadActions(thread: result.thread)
                         }
-                        .simultaneousGesture(TapGesture().onEnded {
-                            if store.hasSearchQuery {
-                                store.recordSearch(store.searchQuery)
-                            }
-                        })
                     }
                     if store.isSearching {
                         ProgressView()

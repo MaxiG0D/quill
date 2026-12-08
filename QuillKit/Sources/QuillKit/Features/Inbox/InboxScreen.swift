@@ -150,6 +150,10 @@ struct InboxScreen: View {
             // first responder behind the email, or taps in the email never reach its links.
             guard !isEmpty else { return }
             isSearchFocused = false
+            // Recorded here rather than with a tap gesture on the row, which swallowed the row's own tap.
+            if router.isSearching && store.hasSearchQuery {
+                store.recordSearch(store.searchQuery)
+            }
             #if os(iOS)
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             #endif
