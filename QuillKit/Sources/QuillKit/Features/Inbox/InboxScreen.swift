@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// The compact layout's home: the current mailbox, with the account's picture at the
 /// bottom leading corner and Search and Compose at the bottom trailing corner. When the device leaves a strip beside the content, as the
@@ -141,6 +144,15 @@ struct InboxScreen: View {
         }
         .onChange(of: store.selection) {
             isTitleCovered = false
+        }
+        .onChange(of: router.path.isEmpty) { _, isEmpty in
+            // An opened result must not leave the search field holding the keyboard and
+            // first responder behind the email, or taps in the email never reach its links.
+            guard !isEmpty else { return }
+            isSearchFocused = false
+            #if os(iOS)
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            #endif
         }
         .task {
             await store.load()
