@@ -241,16 +241,17 @@ private struct SwipeRowModifier: ViewModifier {
     // MARK: Motion
 
     /// How the row chases the finger: close behind on a slow drag, while a flick eases in and glides
-    /// instead of jumping to where the finger already is.
-    private static let follow = Animation.spring(response: 0.24, dampingFraction: 0.84)
+    /// instead of jumping. Critically damped, so the row never wobbles around a resting finger.
+    private static let follow = Animation.spring(response: 0.2, dampingFraction: 1)
 
-    /// Springs merge with the one already running, so the row keeps the speed the finger gave it,
-    /// carries a little past its rest and eases back instead of stopping dead.
+    /// Springs merge with the one already running, so the row keeps the speed the finger gave it and
+    /// eases to rest. Opening carries a touch past the buttons; closing never overshoots, so the row
+    /// lands flush instead of bouncing through its edge and flashing the other side.
     private func settle(to target: CGFloat) {
         finger = target
         let spring: Animation = target == 0
-            ? .spring(response: 0.46, dampingFraction: 0.8)
-            : .spring(response: 0.5, dampingFraction: 0.68)
+            ? .spring(response: 0.36, dampingFraction: 1)
+            : .spring(response: 0.42, dampingFraction: 0.82)
         withAnimation(spring) {
             offset = target
         }
