@@ -240,14 +240,18 @@ private struct SwipeRowModifier: ViewModifier {
 
     // MARK: Motion
 
-    /// How tightly the row chases the finger: 1:1 on a slow drag, a short glide on a flick.
-    private static let follow = Animation.spring(duration: 0.13, bounce: 0)
+    /// How the row chases the finger: close behind on a slow drag, while a flick eases in and glides
+    /// instead of jumping to where the finger already is.
+    private static let follow = Animation.spring(response: 0.24, dampingFraction: 0.84)
 
-    /// Springs merge with the one already running, so the row keeps the speed the finger gave it
-    /// and eases to rest instead of stopping dead.
+    /// Springs merge with the one already running, so the row keeps the speed the finger gave it,
+    /// carries a little past its rest and eases back instead of stopping dead.
     private func settle(to target: CGFloat) {
         finger = target
-        withAnimation(.spring(duration: 0.5, bounce: target == 0 ? 0.06 : 0.14)) {
+        let spring: Animation = target == 0
+            ? .spring(response: 0.46, dampingFraction: 0.8)
+            : .spring(response: 0.5, dampingFraction: 0.68)
+        withAnimation(spring) {
             offset = target
         }
         setArmed(false)
