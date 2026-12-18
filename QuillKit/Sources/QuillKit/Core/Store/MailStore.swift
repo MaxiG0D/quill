@@ -358,6 +358,12 @@ final class MailStore {
             Self.log.info("Mail service is rate limited; trying again later")
             syncProgress = syncProgress ?? 0
             continueLoading(isWaitingLonger: true)
+        } catch let error as URLError where error.isStaleConnection || error.code == .notConnectedToInternet {
+            // A dropped connection is not news: whatever is on screen stays and the fetch is
+            // tried again, so no "connection was lost" alert for a network that is fine again.
+            Self.log.info("Network dropped during sync; trying again later: \(error.code.rawValue)")
+            syncProgress = nil
+            continueLoading(isWaitingLonger: true)
         } catch {
             Self.log.error("Mail could not be loaded: \(String(describing: error), privacy: .public)")
             syncProgress = nil
