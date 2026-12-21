@@ -108,7 +108,7 @@ the relay only accepts tokens issued to Quill's own client ID. The push key live
 Manager and never in the repository.
 
 ```sh
-Relay/deploy.sh ~/Developer/quill-secrets/AuthKey_<key ID>.p8   # prints the relay's URL
+Relay/deploy.sh .secrets/AuthKey_<key ID>.p8   # prints the relay's URL
 cd Relay && npm test
 ```
 

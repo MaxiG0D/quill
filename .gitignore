@@ -7,5 +7,6 @@ xcuserdata/
 *.xcresult
 .swiftpm/
 *.p8
+.secrets/
 Quill Release.app/
 AGENTS.md

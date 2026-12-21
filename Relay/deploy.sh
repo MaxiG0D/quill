@@ -2,7 +2,7 @@
 # Deploys Quill's push relay to Google Cloud Run and connects Gmail to it through Pub/Sub.
 # Safe to run again: every step updates what is already there.
 #
-#   Relay/deploy.sh ~/Developer/quill-secrets/AuthKey_ABC123DEFG.p8
+#   Relay/deploy.sh .secrets/AuthKey_ABC123DEFG.p8
 #
 # Needs gcloud, signed in to an account that owns the project, and billing on the project.
 set -euo pipefail
