@@ -313,6 +313,16 @@ final class MailStore {
         adopt(snapshot, fetchedBefore: epochBeforeFetch)
     }
 
+    /// Fetches again as soon as the device is back online or moves to another network.
+    func watchNetwork() async {
+        for await _ in NetworkWatcher.reconnections() {
+            guard phase == .loaded || phase.isFailed else { continue }
+            continuation?.cancel()
+            waits = 0
+            await fetch(isQuiet: true)
+        }
+    }
+
     /// Brings the mailbox up to date while no one is looking, keeping any failure to itself.
     /// It starts from the mailbox as last seen when the app was opened by the system, not the person.
     func refreshUnseen() async {
@@ -358,11 +368,14 @@ final class MailStore {
             Self.log.info("Mail service is rate limited; trying again later")
             syncProgress = syncProgress ?? 0
             continueLoading(isWaitingLonger: true)
-        } catch let error as URLError where error.isStaleConnection || error.code == .notConnectedToInternet {
+        } catch where error.isConnectionProblem {
             // A dropped connection is not news: whatever is on screen stays and the fetch is
-            // tried again, so no "connection was lost" alert for a network that is fine again.
-            Self.log.info("Network dropped during sync; trying again later: \(error.code.rawValue)")
+            // tried again, here and when the network returns.
+            Self.log.info("Network unavailable during sync; trying again later")
             syncProgress = nil
+            if threads.isEmpty && phase != .loaded {
+                phase = .failed(Self.offlineMessage)
+            }
             continueLoading(isWaitingLonger: true)
         } catch {
             Self.log.error("Mail could not be loaded: \(String(describing: error), privacy: .public)")
@@ -397,8 +410,11 @@ final class MailStore {
 
     /// An error in words. A decoding failure says which field it tripped on, which its
     /// localized description leaves out.
+    static let offlineMessage = "No connection. Quill will try again when you’re back online."
+
     private static func describe(_ error: any Error) -> String {
-        error is DecodingError ? "Unexpected reply from the mail service. \(error)" : error.localizedDescription
+        if error.isConnectionProblem { return offlineMessage }
+        return error is DecodingError ? "Unexpected reply from the mail service. \(error)" : error.localizedDescription
     }
 
     private func adopt(_ snapshot: MailSnapshot, fetchedBefore: Int? = nil, reflectNotifications: Bool = true) {
@@ -1054,7 +1070,17 @@ final class MailStore {
                 }
             }
             do {
-                try await service.apply(change, to: [id])
+                var tries = 0
+                while true {
+                    do {
+                        try await service.apply(change, to: [id])
+                        break
+                    } catch let error where error.isConnectionProblem && tries < 3 {
+                        // Signal returns within moments in most tunnels and handovers.
+                        tries += 1
+                        try await Task.sleep(for: .seconds(tries * 3))
+                    }
+                }
             } catch {
                 if let rollback,
                    mutationGenerations[id] == generation,

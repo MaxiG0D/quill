@@ -94,6 +94,9 @@ struct RootView: View {
             MessagePreloader.shared.prepare(store.visibleThreads)
         }
         .task {
+            await store.watchNetwork()
+        }
+        .task {
             await AppIcon.restore()
             await MessageWebView.warmUp()
         }

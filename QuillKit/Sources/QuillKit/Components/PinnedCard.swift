@@ -129,7 +129,7 @@ struct PinnedCard: View {
             do {
                 router.previewAttachmentURL = try await store.previewFileURL(for: attachment)
             } catch {
-                store.alert = error.localizedDescription
+                store.report(error)
             }
         }
     }

@@ -204,7 +204,7 @@ final class AccountSession {
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // Closing the sign-in page is a choice, not a failure.
         } catch {
-            alert = error.localizedDescription
+            alert = error.isConnectionProblem ? MailStore.offlineMessage : error.localizedDescription
         }
     }
 
