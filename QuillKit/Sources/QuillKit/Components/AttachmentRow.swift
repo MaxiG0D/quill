@@ -47,7 +47,7 @@ struct AttachmentRow<Actions: View>: View {
     private var labelContent: some View {
         HStack(spacing: Spacing.s) {
             ZStack {
-                AttachmentGlyph(kind: attachment.kind)
+                AttachmentGlyph(kind: attachment.kind, badge: attachment.badge)
                     .opacity(isLoading ? 0.25 : 1)
                 if isLoading {
                     ProgressView()

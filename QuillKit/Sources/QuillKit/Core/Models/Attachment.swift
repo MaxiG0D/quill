@@ -35,6 +35,12 @@ struct Attachment: Identifiable, Hashable, Codable, Sendable {
         AttachmentKind(filename: filename)
     }
 
+    /// The glyph label: the real extension for images (PNG, HEIC), the family name otherwise.
+    var badge: String {
+        let ext = (filename as NSString).pathExtension.uppercased()
+        return kind == .image && !ext.isEmpty && ext.count <= 4 ? ext : kind.badge
+    }
+
     var resolvedMIMEType: String {
         if let mimeType, !mimeType.isEmpty { return mimeType }
         let ext = (filename as NSString).pathExtension

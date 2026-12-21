@@ -78,8 +78,12 @@ enum MessageContent {
 
     static func attachments(of part: GmailResource.Part?, messageID: String) -> [Attachment] {
         guard let part else { return [] }
+        return attachments(in: part, messageID: messageID, referenced: referencedContentIDs(in: part))
+    }
+
+    private static func attachments(in part: GmailResource.Part, messageID: String, referenced: Set<String>) -> [Attachment] {
         var found: [Attachment] = []
-        if let filename = part.filename, !filename.isEmpty, part.body?.attachmentId != nil, !isInlineImage(part) {
+        if let filename = part.filename, !filename.isEmpty, part.body?.attachmentId != nil, !isInlineImage(part, referenced: referenced) {
             found.append(
                 Attachment(
                     id: "\(messageID)/\(part.partId ?? filename)",
@@ -92,18 +96,33 @@ enum MessageContent {
             )
         }
         for child in part.parts ?? [] {
-            found += attachments(of: child, messageID: messageID)
+            found += attachments(in: child, messageID: messageID, referenced: referenced)
         }
         return found
     }
 
-    /// True for images embedded inside the HTML body (such as signature logos) rather than attached files.
-    private static func isInlineImage(_ part: GmailResource.Part) -> Bool {
-        guard part.mimeType?.lowercased().hasPrefix("image/") == true else { return false }
-        let headers = part.headers ?? []
-        let disposition = headers.first { $0.name.caseInsensitiveCompare("Content-Disposition") == .orderedSame }?.value.lowercased()
-        let hasContentID = headers.contains { $0.name.caseInsensitiveCompare("Content-ID") == .orderedSame }
-        return disposition?.hasPrefix("inline") == true && hasContentID
+    /// True for images that belong to the email's design (logos, banners, signatures): marked inline,
+    /// or tied to a `cid:` the HTML body actually shows. Files someone attached stay attachments.
+    private static func isInlineImage(_ part: GmailResource.Part, referenced: Set<String>) -> Bool {
+        guard part.mimeType?.lowercased().hasPrefix("image/") == true,
+              let cid = contentID(in: part) else { return false }
+        let disposition = part.headers?.first { $0.name.caseInsensitiveCompare("Content-Disposition") == .orderedSame }?.value.lowercased()
+        return disposition?.hasPrefix("inline") == true || referenced.contains(cid.lowercased())
+    }
+
+    /// Every `cid:` the HTML parts point at, lowercased.
+    private static func referencedContentIDs(in part: GmailResource.Part) -> Set<String> {
+        var found: Set<String> = []
+        if part.mimeType?.lowercased() == "text/html", let html = decoded(part) {
+            for match in html.matches(of: #/(?i)cid:([^"'\s>)]+)/#) {
+                let raw = String(match.1)
+                found.insert((raw.removingPercentEncoding ?? raw).lowercased())
+            }
+        }
+        for child in part.parts ?? [] {
+            found.formUnion(referencedContentIDs(in: child))
+        }
+        return found
     }
 
     /// The first body part of a type, searching depth first and skipping attached files.
