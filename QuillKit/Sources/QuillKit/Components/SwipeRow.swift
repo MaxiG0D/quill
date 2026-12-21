@@ -1,4 +1,6 @@
+import Combine
 import SwiftUI
+import os
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -21,18 +23,28 @@ extension View {
     /// Closes an open swipe row as soon as the list starts scrolling.
     func closesSwipeRowsOnScroll() -> some View {
         onScrollPhaseChange { _, phase in
-            if phase == .interacting, SwipeCoordinator.shared.openID != nil {
-                SwipeCoordinator.shared.openID = nil
-            }
+            if phase == .interacting { SwipeCoordinator.shared.open(nil) }
         }
     }
 }
 
-/// Keeps a single row open at a time, and closes it when the list scrolls.
-@MainActor @Observable
+/// Keeps a single row open at a time, and closes it when the list scrolls. Not observable on purpose:
+/// a change reaches each row as an event, instead of invalidating every row in the list.
+@MainActor
 final class SwipeCoordinator {
     static let shared = SwipeCoordinator()
-    var openID: String?
+    private(set) var openID: String?
+    let changes = PassthroughSubject<String?, Never>()
+
+    func open(_ id: String?) {
+        guard id != openID else { return }
+        openID = id
+        changes.send(id)
+    }
+
+    func close(_ id: String) {
+        if openID == id { open(nil) }
+    }
 }
 
 extension View {
@@ -57,7 +69,11 @@ private struct SwipeRowModifier: ViewModifier {
     let leading: [SwipeItem]
     let trailing: [SwipeItem]
 
-    @State private var offset: CGFloat = 0
+    /// The row's slide. It sits under the finger while dragging and runs its own spring, stepped every
+    /// display frame, once released. No SwiftUI animation is involved, so nothing in the list can cut it short.
+    @State private var motion = SwipeMotion(resting: 0.25)
+    /// 0 normally; 1 once a removed row has folded its height away after sliding off.
+    @State private var fold = SwipeMotion(resting: 0.002)
     /// 0 while the actions share the space, 1 once the first one has taken it all.
     @State private var arm = ArmMotion()
     /// Re-renders the pills once the merge has settled, so their clock stops.
@@ -66,28 +82,27 @@ private struct SwipeRowModifier: ViewModifier {
     /// Ticks only when the finger crosses the line, so settling and committing stay silent.
     @State private var crossings = 0
     @State private var startOffset: CGFloat = 0
-    /// Where the finger has dragged the row. `offset` chases it through a tight spring, so a fast
-    /// flick glides over a few frames instead of jumping.
-    @State private var finger: CGFloat = 0
+    /// Where the finger is before resistance, so the release speed can be scaled through the rubber band.
+    @State private var raw: CGFloat = 0
     @State private var isDragging = false
     @State private var isCommitting = false
     @State private var width: CGFloat = 0
     /// The row's natural height, kept from before it starts collapsing.
     @State private var height: CGFloat = 0
-    /// 0 normally; 1 once a removed row has folded its height away after sliding off.
-    @State private var collapse: CGFloat = 0
 
     private var coordinator: SwipeCoordinator { .shared }
+    private var offset: CGFloat { motion.value }
+    private var collapse: CGFloat { fold.value }
 
     func body(content: Content) -> some View {
         content
             .padding(insets)
             .overlay {
-                if offset != 0 && !isDragging {
-                    Color.clear
-                        .contentShape(.rect)
-                        .onTapGesture { settle(to: 0) }
-                }
+                // Always present, so opening and closing never insert a view; it only takes taps while open.
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { settle(to: 0) }
+                    .allowsHitTesting(offset != 0 && !isDragging)
             }
             .offset(x: offset)
             .background {
@@ -123,7 +138,7 @@ private struct SwipeRowModifier: ViewModifier {
                 isArmed ? .levelChange : nil
                 #endif
             }
-            .onChange(of: coordinator.openID) { _, open in
+            .onReceive(coordinator.changes) { open in
                 if open != id, offset != 0, !isDragging, !isCommitting {
                     settle(to: 0)
                 }
@@ -131,6 +146,7 @@ private struct SwipeRowModifier: ViewModifier {
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled, offset != 0 { settle(to: 0) }
             }
+            .onDisappear(perform: disappeared)
             .accessibilityActions {
                 ForEach(accessibilityItems) { item in
                     Button(item.title, action: item.action)
@@ -183,38 +199,46 @@ private struct SwipeRowModifier: ViewModifier {
 
     private func began() {
         isDragging = true
+        guard !isCommitting else { return }
+        // Catches a row that is still moving exactly where it is.
+        motion.track(offset)
         startOffset = offset
-        if coordinator.openID != id { coordinator.openID = id }
+        coordinator.open(id)
     }
 
+    /// The row sits exactly under the finger: easing here would only read as lag.
     private func changed(_ translation: CGFloat) {
         guard !isCommitting else { return }
-        let value = resisted(startOffset + translation)
-        finger = value
-        withAnimation(Self.follow) { offset = value }
+        raw = startOffset + translation
+        let value = resisted(raw)
+        motion.track(value)
         updateArm(for: value)
     }
 
     private func ended(_ velocity: CGFloat) {
         isDragging = false
         guard !isCommitting else { return }
-        let side = items(for: finger)
-        guard finger != 0, let first = side.first else {
-            settle(to: 0)
+        // The rubber band moves the row slower than the finger, so it leaves at the row's own speed.
+        let gain = resisted(raw + 0.5) - resisted(raw - 0.5)
+        let speed = min(max(velocity * gain, -6000), 6000)
+        let position = offset
+        let side = items(for: position)
+        guard position != 0, let first = side.first else {
+            settle(to: 0, velocity: speed)
             return
         }
-        let sign: CGFloat = finger < 0 ? -1 : 1
+        let sign: CGFloat = position < 0 ? -1 : 1
         let outward = velocity * sign
         if isArmed && outward > -400 {
-            commit(first, sign: sign)
+            commit(first, sign: sign, velocity: speed)
             return
         }
         let open = openWidth(side.count)
-        let projected = abs(finger) + outward * 0.15
+        let projected = abs(position) + outward * 0.15
         if projected > open * 0.6 && outward > -500 {
-            settle(to: sign * open)
+            settle(to: sign * open, velocity: speed)
         } else {
-            settle(to: 0)
+            settle(to: 0, velocity: speed)
         }
     }
 
@@ -240,26 +264,25 @@ private struct SwipeRowModifier: ViewModifier {
 
     // MARK: Motion
 
-    /// How the row chases the finger: close behind on a slow drag, while a flick eases in and glides
-    /// instead of jumping. Critically damped, so the row never wobbles around a resting finger.
-    private static let follow = Animation.spring(response: 0.2, dampingFraction: 1)
+    /// Closing is critically damped and never passes zero, so the row lands flush instead of
+    /// flashing the other side's pills, however hard it was flicked.
+    private static let close = Spring(response: 0.34, dampingRatio: 1)
+    /// Opening carries a touch past the buttons and eases back onto them.
+    private static let open = Spring(response: 0.4, dampingRatio: 0.84)
+    /// A full swipe leaves at the flick's speed and keeps going.
+    private static let leave = Spring(response: 0.3, dampingRatio: 1)
+    private static let foldAway = Spring(response: 0.32, dampingRatio: 1)
+    private static let restore = Spring(response: 0.44, dampingRatio: 0.92)
 
-    /// Springs merge with the one already running, so the row keeps the speed the finger gave it and
-    /// eases to rest. Opening carries a touch past the buttons; closing never overshoots, so the row
-    /// lands flush instead of bouncing through its edge and flashing the other side.
-    private func settle(to target: CGFloat) {
-        finger = target
-        let spring: Animation = target == 0
-            ? .spring(response: 0.36, dampingFraction: 1)
-            : .spring(response: 0.42, dampingFraction: 0.82)
-        withAnimation(spring) {
-            offset = target
-        }
+    /// Heads for a resting place. With no release speed the spring keeps whatever speed it already has,
+    /// so a row closed mid-flight by another row opening turns around smoothly.
+    private func settle(to target: CGFloat, velocity: CGFloat? = nil) {
+        motion.animate(to: target, spring: target == 0 ? Self.close : Self.open, velocity: velocity, landsFlush: target == 0)
         setArmed(false)
         if target == 0 {
-            if coordinator.openID == id { coordinator.openID = nil }
-        } else if coordinator.openID != id {
-            coordinator.openID = id
+            coordinator.close(id)
+        } else {
+            coordinator.open(id)
         }
     }
 
@@ -267,7 +290,7 @@ private struct SwipeRowModifier: ViewModifier {
         commit(item, sign: offset < 0 ? -1 : 1)
     }
 
-    private func commit(_ item: SwipeItem, sign: CGFloat) {
+    private func commit(_ item: SwipeItem, sign: CGFloat, velocity: CGFloat? = nil) {
         guard item.removesRow else {
             item.action()
             settle(to: 0)
@@ -277,19 +300,15 @@ private struct SwipeRowModifier: ViewModifier {
         if !isArmed {
             arm.retarget(1)
         }
-        let target = sign * (width + Spacing.xs)
-        finger = target
-        // Merges with the drag's spring, so the row leaves at the flick's speed.
-        withAnimation(.spring(duration: 0.4, bounce: 0)) {
-            offset = target
-        }
+        motion.animate(to: sign * (width + Spacing.xs), spring: Self.leave, velocity: velocity)
         // The fold starts while the row is still leaving, so the two read as one motion.
-        withAnimation(.spring(duration: 0.36, bounce: 0).delay(0.12), completionCriteria: .logicallyComplete) {
-            collapse = 1
-        } completion: {
-            item.action()
-            if coordinator.openID == id { coordinator.openID = nil }
-            restoreIfStillHere()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(110))
+            fold.animate(to: 1, spring: Self.foldAway, landsFlush: true) {
+                item.action()
+                coordinator.close(id)
+                restoreIfStillHere()
+            }
         }
     }
 
@@ -299,13 +318,145 @@ private struct SwipeRowModifier: ViewModifier {
             try? await Task.sleep(for: .milliseconds(700))
             isCommitting = false
             isArmed = false
-            finger = 0
             arm = ArmMotion()
-            withAnimation(.spring(duration: 0.44, bounce: 0.06)) {
-                collapse = 0
-                offset = 0
-            }
+            fold.animate(to: 0, spring: Self.restore, landsFlush: true)
+            motion.animate(to: 0, spring: Self.restore, landsFlush: true)
         }
+    }
+
+    /// A row that scrolls away or is reused never keeps a clock running or comes back half open.
+    /// A removal in flight jumps to its end, so its action still runs.
+    private func disappeared() {
+        isDragging = false
+        if isCommitting {
+            motion.finish()
+            fold.finish()
+        } else if offset != 0 {
+            motion.track(0)
+            setArmed(false)
+            coordinator.close(id)
+        }
+    }
+}
+
+/// A value driven by its own spring, stepped once per display frame. Each frame writes the value
+/// itself, so there is no animation in flight for a list update to replace, and a stalled frame
+/// only delays the motion instead of swallowing it.
+@MainActor @Observable
+private final class SwipeMotion {
+    private(set) var value: CGFloat = 0
+    @ObservationIgnored private var velocity: Double = 0
+    @ObservationIgnored private var target: CGFloat = 0
+    @ObservationIgnored private var spring = Spring()
+    @ObservationIgnored private var landsFlush = false
+    @ObservationIgnored private var completion: (() -> Void)?
+    @ObservationIgnored private var ticker: FrameTicker?
+    /// How close counts as there, in the value's own units.
+    @ObservationIgnored private let resting: Double
+
+    init(resting: Double) {
+        self.resting = resting
+    }
+
+    /// Pins the value, dropping any motion in flight.
+    func track(_ newValue: CGFloat) {
+        ticker?.stop()
+        ticker = nil
+        completion = nil
+        velocity = 0
+        if newValue != value { value = newValue }
+    }
+
+    /// Springs to a target from the current value. Passing a velocity replaces the current one;
+    /// leaving it out keeps the momentum already there.
+    func animate(
+        to newTarget: CGFloat,
+        spring: Spring,
+        velocity: CGFloat? = nil,
+        landsFlush: Bool = false,
+        completion: (() -> Void)? = nil
+    ) {
+        target = newTarget
+        self.spring = spring
+        self.landsFlush = landsFlush
+        self.completion = completion
+        if let velocity { self.velocity = Double(velocity) }
+        guard ticker == nil else { return }
+        let ticker = FrameTicker { [weak self] dt in self?.step(dt) ?? false }
+        self.ticker = ticker
+        if !ticker.isRunning { finish() }
+    }
+
+    /// Jumps to the target and runs the completion.
+    func finish() {
+        ticker?.stop()
+        ticker = nil
+        velocity = 0
+        if value != target { value = target }
+        let done = completion
+        completion = nil
+        done?()
+    }
+
+    private func step(_ dt: Double) -> Bool {
+        let current = Double(value)
+        let goal = Double(target)
+        var next = current
+        var speed = velocity
+        spring.update(value: &next, velocity: &speed, target: goal, deltaTime: dt)
+        let crossed = landsFlush && (next - goal) * (current - goal) < 0
+        if crossed || (abs(next - goal) < resting && abs(speed) < resting * 30) {
+            finish()
+            return false
+        }
+        value = CGFloat(next)
+        velocity = speed
+        return true
+    }
+}
+
+/// Calls back on the main thread once per display frame until the callback returns false.
+@MainActor
+private final class FrameTicker: NSObject {
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private let onFrame: (Double) -> Bool
+
+    var isRunning: Bool { link != nil }
+
+    #if DEBUG
+    private static let log = Logger(subsystem: "Quill", category: "SwipeRow")
+    #endif
+
+    init(onFrame: @escaping (Double) -> Bool) {
+        self.onFrame = onFrame
+        super.init()
+        #if os(iOS)
+        let link: CADisplayLink? = CADisplayLink(target: self, selector: #selector(tick))
+        #else
+        let link = (NSScreen.main ?? NSScreen.screens.first)?.displayLink(target: self, selector: #selector(tick))
+        #endif
+        guard let link else { return }
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        // Common modes, so it keeps ticking while the list is tracking a touch.
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        let dt = last == 0 ? link.targetTimestamp - link.timestamp : now - last
+        last = now
+        #if DEBUG
+        if dt > 0.05 { Self.log.debug("Swipe frame hitch: \(Int(dt * 1000)) ms") }
+        #endif
+        // Clamped, so a stall pauses the spring for a frame instead of jumping it to the end.
+        if !onFrame(min(max(dt, 1.0 / 240), 1.0 / 30)) { stop() }
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
     }
 }
 
@@ -343,10 +494,10 @@ struct ArmMotion: Hashable {
     }
 }
 
-/// The pills behind the row. Only the offset animates through SwiftUI; the merge runs on its own clock.
-private struct SwipeActionsLayer: View, Animatable {
-    var offset: CGFloat
-    var collapse: CGFloat
+/// The pills behind the row. The offset arrives already moved each frame; the merge runs on its own clock.
+private struct SwipeActionsLayer: View {
+    let offset: CGFloat
+    let collapse: CGFloat
     let arm: ArmMotion
     /// Changes once the merge settles, so the timeline below re-evaluates and pauses.
     let armSettled: Int
@@ -356,14 +507,6 @@ private struct SwipeActionsLayer: View, Animatable {
     let onTap: (SwipeItem) -> Void
 
     static let pad: CGFloat = 6
-
-    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(offset, collapse) }
-        set {
-            offset = newValue.first
-            collapse = newValue.second
-        }
-    }
 
     var body: some View {
         let isTrailing = offset < 0
