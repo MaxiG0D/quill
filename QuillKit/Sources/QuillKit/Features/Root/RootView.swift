@@ -22,56 +22,57 @@ struct RootView: View {
     // In two halves, so the compiler can type-check each in time.
     var body: some View {
         presented
-        .onChange(of: store.account, initial: true) {
-            session?.syncActiveProfile(store.account)
-        }
-        .onChange(of: sizeClass) {
-            carrySelectionAcrossLayouts()
-        }
-        .onChange(of: scenePhase) {
-            refreshOnReturn()
-        }
-        .onChange(of: taps.requestedThreadID, initial: true) {
-            openRequestedThread()
-        }
-        .onChange(of: store.phase) {
-            openRequestedThread()
-        }
-        .onChange(of: store.threads) {
-            openRequestedThread()
-        }
-        .task(id: [store.unreadInboxIDs.joined(separator: ","), String(store.inboxUnread), String(notifier?.isOn ?? false)]) {
-            // Reading or filing mail here changes the badge and clears its notifications.
-            await notifier?.reflect(store.threads, unread: store.inboxUnread)
-        }
-        .task(id: scenePhase) {
-            // The system only shows its prompt to an app that is in front, which Quill
-            // may not be yet in the first moment after launch.
-            guard scenePhase == .active else { return }
-            await notifier?.prepare()
-        }
-        .task(id: store.visibleThreads.first?.id) {
-            MessagePreloader.shared.prepare(store.visibleThreads)
-        }
-        .task {
-            await store.watchNetwork()
-        }
-        .task {
-            await AppIcon.restore()
-            await MessageWebView.warmUp()
-        }
-        .sensoryFeedback(trigger: store.haptic) { _, cue in
-            switch cue?.kind {
-            case .selection: .selection
-            case .lift: .impact(weight: .medium)
-            case .success: .success
-            case .warning: .warning
-            case nil: nil
+            .onChange(of: store.account, initial: true) {
+                session?.syncActiveProfile(store.account)
             }
-        }
+            .onChange(of: sizeClass) {
+                carrySelectionAcrossLayouts()
+            }
+            .onChange(of: scenePhase) {
+                refreshOnReturn()
+            }
+            .onChange(of: taps.requestedThreadID, initial: true) {
+                openRequestedThread()
+            }
+            .onChange(of: store.phase) {
+                openRequestedThread()
+            }
+            .onChange(of: store.threads) {
+                openRequestedThread()
+            }
+            .task(id: [store.unreadInboxIDs.joined(separator: ","), String(store.inboxUnread), String(notifier?.isOn ?? false)]) {
+                // Reading or filing mail here changes the badge and clears its notifications.
+                await notifier?.reflect(store.threads, unread: store.inboxUnread)
+            }
+            .task(id: scenePhase) {
+                // The system only shows its prompt to an app that is in front, which Quill
+                // may not be yet in the first moment after launch.
+                guard scenePhase == .active else { return }
+                await notifier?.prepare()
+            }
+            .task(id: store.visibleThreads.first?.id) {
+                MessagePreloader.shared.prepare(store.visibleThreads)
+            }
+            .task {
+                await store.watchNetwork()
+            }
+            .task {
+                await AppIcon.restore()
+                await MessageWebView.warmUp()
+            }
+            .sensoryFeedback(trigger: store.haptic) { _, cue in
+                switch cue?.kind {
+                case .selection: .selection
+                case .lift: .impact(weight: .medium)
+                case .success: .success
+                case .warning: .warning
+                case nil: nil
+                }
+            }
     }
 
     /// The layout with everything that opens over it.
+    @ViewBuilder
     private var presented: some View {
         @Bindable var router = router
         Group {
