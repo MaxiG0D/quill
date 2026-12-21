@@ -51,6 +51,7 @@ jobs:
             | xcbeautify --renderer github-actions
 
       - name: Screenshot on iPad
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcrun simctl boot "$IPAD_UDID" || true
@@ -63,6 +64,7 @@ jobs:
             | xcbeautify --renderer github-actions
 
       - name: Test on Mac
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           xcodebuild test \
@@ -99,9 +101,10 @@ jobs:
           # The export lives under build/ because the Mac file system ignores case,
           # so a folder named "screenshots" would be the same folder as "Screenshots".
           [ -d build/screenshots ] || exit 0
-          rm -rf Screenshots
           for device in iphone ipad mac; do
-            [ -d "build/screenshots/$device" ] || continue
+            # A device that produced no pictures keeps its last ones.
+            ls build/screenshots/"$device"/*.png > /dev/null 2>&1 || continue
+            rm -rf "Screenshots/$device"
             mkdir -p "Screenshots/$device"
             for file in build/screenshots/"$device"/*.png; do
               [ -e "$file" ] || continue

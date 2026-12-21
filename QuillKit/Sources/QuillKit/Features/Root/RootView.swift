@@ -19,49 +19,9 @@ struct RootView: View {
         Text(verbatim: store.alert ?? "")
     }
 
+    // In two halves, so the compiler can type-check each in time.
     var body: some View {
-        @Bindable var router = router
-        Group {
-            if sizeClass == .compact {
-                CompactRootView()
-            } else {
-                SplitRootView()
-            }
-        }
-        .tint(Palette.accent)
-        .sheet(item: $router.draft) { draft in
-            ComposeView(draft: draft)
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Palette.surface)
-                .composeSheetFrame()
-        }
-        .sheet(isPresented: isShowingSnoozePicker) {
-            if let threadID = router.snoozingThreadID {
-                CustomSnoozeSheet(
-                    threadID: threadID,
-                    defaultDate: SnoozeOption.tomorrow.date(from: store.now, calendar: store.calendar)
-                )
-            }
-        }
-        .quickLookPreview($router.previewAttachmentURL)
-        .alert(alertTitle, isPresented: $isShowingAlert) {
-            Button("OK", action: clearAlert)
-        }
-        .onChange(of: store.alert) {
-            isShowingAlert = store.alert != nil
-        }
-        .task(id: router.draft == nil && router.waitingDraft != nil) {
-            guard router.draft == nil, router.waitingDraft != nil else { return }
-            // Lets the closing composer finish leaving before the next one opens.
-            guard (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
-            router.composeWaitingDraft()
-        }
-        .onChange(of: store.cancelledDraft) {
-            if let cancelled = store.cancelledDraft {
-                router.draft = cancelled
-                store.cancelledDraft = nil
-            }
-        }
+        presented
         .onChange(of: store.account, initial: true) {
             session?.syncActiveProfile(store.account)
         }
@@ -107,6 +67,52 @@ struct RootView: View {
             case .success: .success
             case .warning: .warning
             case nil: nil
+            }
+        }
+    }
+
+    /// The layout with everything that opens over it.
+    private var presented: some View {
+        @Bindable var router = router
+        Group {
+            if sizeClass == .compact {
+                CompactRootView()
+            } else {
+                SplitRootView()
+            }
+        }
+        .tint(Palette.accent)
+        .sheet(item: $router.draft) { draft in
+            ComposeView(draft: draft)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.surface)
+                .composeSheetFrame()
+        }
+        .sheet(isPresented: isShowingSnoozePicker) {
+            if let threadID = router.snoozingThreadID {
+                CustomSnoozeSheet(
+                    threadID: threadID,
+                    defaultDate: SnoozeOption.tomorrow.date(from: store.now, calendar: store.calendar)
+                )
+            }
+        }
+        .quickLookPreview($router.previewAttachmentURL)
+        .alert(alertTitle, isPresented: $isShowingAlert) {
+            Button("OK", action: clearAlert)
+        }
+        .onChange(of: store.alert) {
+            isShowingAlert = store.alert != nil
+        }
+        .task(id: router.draft == nil && router.waitingDraft != nil) {
+            guard router.draft == nil, router.waitingDraft != nil else { return }
+            // Lets the closing composer finish leaving before the next one opens.
+            guard (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
+            router.composeWaitingDraft()
+        }
+        .onChange(of: store.cancelledDraft) {
+            if let cancelled = store.cancelledDraft {
+                router.draft = cancelled
+                store.cancelledDraft = nil
             }
         }
     }
