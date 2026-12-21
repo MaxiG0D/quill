@@ -26,7 +26,7 @@ struct RecipientToken: View {
             .padding(.leading, Spacing.xxs)
             .padding(.trailing, Spacing.s)
             .padding(.vertical, Spacing.xxs)
-            .background(isSelected ? Palette.accentFill : contact.tone.fill, in: .rect(cornerRadius: Radius.small))
+            .background(isSelected ? Palette.accentFill : Palette.surface, in: .rect(cornerRadius: Radius.small))
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(contact.displayName)

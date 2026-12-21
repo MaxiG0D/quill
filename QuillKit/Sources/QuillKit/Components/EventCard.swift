@@ -283,6 +283,9 @@ struct EventChip: View {
     /// True when rendered on `Palette.accentTint` (selected row or pinned card).
     var onTint = false
 
+    @Environment(\.rowInk) private var ink
+    @Environment(\.isOnAccent) private var isOnAccent
+
     var body: some View {
         Label {
             Text(EventDateText.short(event.start, now: now))
@@ -292,10 +295,10 @@ struct EventChip: View {
         .labelStyle(EventChipLabelStyle())
         .textRole(.chip)
         .lineLimit(1)
-        .foregroundStyle(Palette.accent)
+        .foregroundStyle(ink.accent)
         .padding(.horizontal, Spacing.xs)
         .padding(.vertical, 3)
-        .background(onTint ? Palette.surface : Palette.accentTint, in: .capsule)
+        .background(isOnAccent ? Palette.onFill.opacity(0.16) : (onTint ? Palette.surface : Palette.accentTint), in: .capsule)
         .accessibilityLabel("Event \(EventDateText.short(event.start, now: now))")
     }
 }

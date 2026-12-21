@@ -105,44 +105,52 @@ struct ComposeView: View {
                     .submitLabel(.next)
                     .onSubmit { isBodyFocused = true }
                     .padding(.vertical, Spacing.m)
-                Divider().overlay(Palette.separator)
             }
             .padding(.horizontal, Spacing.l)
 
-            TextEditor(text: $text, selection: $selection)
-                .font(.body)
-                .lineSpacing(4)
-                .foregroundStyle(Palette.label)
-                .scrollContentBackground(.hidden)
-                .focused($isBodyFocused)
-                .padding(.horizontal, Spacing.m)
-                .padding(.top, Spacing.xs)
-                .frame(minHeight: 120)
-                .accessibilityLabel("Message")
+            VStack(spacing: 0) {
+                TextEditor(text: $text, selection: $selection)
+                    .font(.body)
+                    .lineSpacing(4)
+                    .foregroundStyle(Palette.label)
+                    .scrollContentBackground(.hidden)
+                    .focused($isBodyFocused)
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.top, Spacing.xs)
+                    .frame(minHeight: 120)
+                    .accessibilityLabel("Message")
 
-            if let quoted = draft.quoted, !quoted.isEmpty {
-                quotedSection(quoted)
+                if let quoted = draft.quoted, !quoted.isEmpty {
+                    quotedSection(quoted)
+                        .padding(.horizontal, Spacing.l)
+                        .padding(.bottom, Spacing.s)
+                }
+
+                if !draft.attachments.isEmpty {
+                    VStack(spacing: Spacing.xs) {
+                        ForEach(draft.attachments) { attachment in
+                            AttachmentRow(attachment: attachment) {
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    remove(attachment)
+                                }
+                            }
+                            .transition(.scale(scale: 0.96).combined(with: .opacity))
+                        }
+                    }
                     .padding(.horizontal, Spacing.l)
                     .padding(.bottom, Spacing.s)
-            }
-
-            if !draft.attachments.isEmpty {
-                VStack(spacing: Spacing.xs) {
-                    ForEach(draft.attachments) { attachment in
-                        AttachmentRow(attachment: attachment) {
-                            Button("Remove", systemImage: "trash", role: .destructive) {
-                                remove(attachment)
-                            }
-                        }
-                        .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
                 }
-                .padding(.horizontal, Spacing.l)
-                .padding(.bottom, Spacing.s)
             }
+            .background {
+                RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+                    .fill(Palette.surface)
+                    .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+            }
+            .padding(.horizontal, Spacing.s)
+            .padding(.bottom, Spacing.s)
         }
         .tint(Palette.accent)
-        .background(Palette.surface)
+        .background { HeroBackground(depth: 300) }
         .overlay {
             if isDropTargeted {
                 RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)

@@ -16,7 +16,8 @@ struct InboxZero: View {
                 .foregroundStyle(Palette.accent)
                 .overlay(alignment: .topTrailing) {
                     Circle()
-                        .fill(Palette.label)
+                        .fill(Palette.warmFill)
+                        .shadow(color: Palette.warmFill.opacity(0.35), radius: size * 0.04, y: size * 0.02)
                         .frame(width: size * 0.17, height: size * 0.17)
                         .offset(x: size * 0.02, y: size * 0.13)
                         .offset(y: hasAppeared || reduceMotion ? 0 : -size * 0.5)

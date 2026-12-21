@@ -275,7 +275,7 @@ struct ThreadColumn: View {
     private func container<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         #if os(macOS)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 content()
             }
             .padding(.horizontal, Spacing.xs)
@@ -312,11 +312,15 @@ struct ThreadColumn: View {
                 SectionHeader(kind: section.kind)
                     .padding(.horizontal, Spacing.s)
                     .padding(.top, Spacing.m)
-                    .padding(.bottom, Spacing.xxs)
+                    .padding(.bottom, Spacing.xs)
                     .plainColumnRow()
-                ForEach(section.threads) { thread in
-                    ThreadColumnRow(thread: thread, onFocus: focusList)
-                        .id(thread.id)
+                ForEach(Array(section.threads.enumerated()), id: \.element.id) { index, thread in
+                    ThreadColumnRow(
+                        thread: thread,
+                        slot: CardSlot(index: index, count: section.threads.count),
+                        onFocus: focusList
+                    )
+                    .id(thread.id)
                 }
             }
             if store.hasMoreThreads {

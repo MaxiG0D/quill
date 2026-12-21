@@ -4,6 +4,8 @@ import SwiftUI
 struct HeroBackground: View {
     /// False draws the plain background, for every mailbox but the Inbox.
     var isTinted = true
+    /// A fixed depth for the tint. Without one it covers the top of the screen.
+    var depth: Double?
 
     var body: some View {
         Palette.background
@@ -13,7 +15,7 @@ struct HeroBackground: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .containerRelativeFrame(.vertical) { height, _ in height * 0.55 }
+                .containerRelativeFrame(.vertical) { height, _ in depth.map { CGFloat($0) } ?? height * 0.55 }
                 .opacity(isTinted ? 1 : 0)
             }
             .ignoresSafeArea()

@@ -6,7 +6,13 @@ struct LabelChip: View {
     /// Nil draws the neutral chip used for mailboxes such as Inbox.
     var tone: LabelTone?
 
-    init(_ label: MailLabel) {
+    /// Just the name in the label's color, for list rows.
+    var isPlain = false
+
+    @Environment(\.isOnAccent) private var isOnAccent
+
+    init(_ label: MailLabel, isPlain: Bool = false) {
+        self.isPlain = isPlain
         self.name = label.name
         self.tone = label.tone
     }
@@ -17,13 +23,20 @@ struct LabelChip: View {
     }
 
     var body: some View {
-        Text(name)
-            .textRole(.chip)
-            .lineLimit(1)
-            .foregroundStyle(tone?.ink ?? Palette.label)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .background(tone?.fill ?? Palette.fill, in: .capsule)
+        if isPlain {
+            Text(name)
+                .textRole(.chip)
+                .lineLimit(1)
+                .foregroundStyle(isOnAccent ? Palette.onAccentSecondary : (tone?.ink ?? Palette.secondaryLabel))
+        } else {
+            Text(name)
+                .textRole(.chip)
+                .lineLimit(1)
+                .foregroundStyle(tone?.ink ?? Palette.label)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(tone?.fill ?? Palette.fill, in: .capsule)
+        }
     }
 }
 

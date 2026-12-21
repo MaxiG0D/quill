@@ -12,9 +12,9 @@ struct AttachmentGlyph: View {
             .lineLimit(1)
             .minimumScaleFactor(0.55)
             .padding(.horizontal, 2)
-            .foregroundStyle(kind.tone.ink)
+            .foregroundStyle(Palette.onFill)
             .frame(width: size, height: size)
-            .background(kind.tone.fill, in: .rect(cornerRadius: size * 0.28, style: .continuous))
+            .background(kind.tone.solid, in: .rect(cornerRadius: size * 0.28, style: .continuous))
             .accessibilityHidden(true)
     }
 }

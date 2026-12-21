@@ -3,13 +3,15 @@ import SwiftUI
 import AppKit
 #endif
 
-/// A thread in the wide layout's list column. Selected rows sit on the accent tint.
+/// A thread in the wide layout's list column. Selected rows are filled with the accent.
 struct ThreadColumnRow: View {
     @Environment(MailStore.self) private var store
 
     let thread: MailThread
     var query = ""
     var excerpt: String?
+    /// The row's place in its section's card. Search results have none and sit on the column.
+    var slot: CardSlot?
     var onFocus: () -> Void = {}
 
     @State private var isHovering = false
@@ -17,6 +19,7 @@ struct ThreadColumnRow: View {
     var body: some View {
         Button(action: select) {
             MailRow(thread: thread, avatarSize: avatarSize, query: query, excerpt: excerpt, isSelected: isSelected)
+                .environment(\.isOnAccent, isSelected)
                 .padding(Spacing.s)
                 .background(background, in: .rect(cornerRadius: Radius.medium))
         }
@@ -30,9 +33,10 @@ struct ThreadColumnRow: View {
         .animation(Motion.quick, value: isHovering)
         #if os(macOS)
         .threadSwipeActions(thread, insets: EdgeInsets())
+        .background { card }
         #else
         .threadSwipeActions(thread, insets: .columnRow)
-        .listRowBackground(Color.clear)
+        .listRowBackground(card.padding(.horizontal, Spacing.xs))
         .listRowSeparator(.hidden)
         #endif
     }
@@ -41,8 +45,17 @@ struct ThreadColumnRow: View {
         store.selectedThreadID == thread.id || store.selectedThreadIDs.contains(thread.id)
     }
 
+    @ViewBuilder
+    private var card: some View {
+        if let slot {
+            CardSlotBackground(slot: slot, ruleInset: Spacing.s + avatarSize.rawValue + Spacing.s)
+        } else {
+            Color.clear
+        }
+    }
+
     private var background: Color {
-        if isSelected { return Palette.accentTint }
+        if isSelected { return Palette.accentFill }
         return isHovering ? Palette.fill : .clear
     }
 

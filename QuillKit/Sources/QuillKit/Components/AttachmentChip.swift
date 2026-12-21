@@ -9,6 +9,9 @@ struct AttachmentChip: View {
     var isLoading = false
     var onTap: (() -> Void)? = nil
 
+    @Environment(\.rowInk) private var ink
+    @Environment(\.isOnAccent) private var isOnAccent
+
     var body: some View {
         if let onTap {
             Button(action: onTap) {
@@ -35,14 +38,14 @@ struct AttachmentChip: View {
             Text(attachment.filename)
                 .font(isCompact ? .caption : .subheadline)
                 .fontWeight(isCompact ? .medium : .regular)
-                .foregroundStyle(Palette.label)
+                .foregroundStyle(ink.label)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: isCompact ? 148 : nil, alignment: .leading)
             if extraCount > 0 {
                 Text("+\(extraCount)")
                     .textRole(.meta)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(ink.secondary)
                     .fixedSize()
             }
         }
@@ -51,7 +54,7 @@ struct AttachmentChip: View {
         .padding(.vertical, isCompact ? 3 : 5)
         .background(background, in: .rect(cornerRadius: isCompact ? 8 : Radius.small, style: .continuous))
         .overlay {
-            if isCompact {
+            if isCompact && !isOnAccent {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Palette.separator.opacity(0.7), lineWidth: Metrics.hairline)
             }
@@ -61,6 +64,7 @@ struct AttachmentChip: View {
     }
 
     private var background: Color {
+        if isOnAccent { return Palette.onFill.opacity(0.16) }
         if isCompact {
             return onTint ? Palette.surface : Palette.fill
         }

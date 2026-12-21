@@ -6,6 +6,8 @@ struct DirectionsChip: View {
     /// True when rendered on `Palette.accentTint` (selected row or pinned card).
     var onTint = false
 
+    @Environment(\.rowInk) private var ink
+    @Environment(\.isOnAccent) private var isOnAccent
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -21,10 +23,10 @@ struct DirectionsChip: View {
             }
             .textRole(.chip)
             .lineLimit(1)
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(ink.accent)
             .padding(.horizontal, Spacing.xs)
             .padding(.vertical, 3)
-            .background(onTint ? Palette.surface : Palette.accentTint, in: .capsule)
+            .background(isOnAccent ? Palette.onFill.opacity(0.16) : (onTint ? Palette.surface : Palette.accentTint), in: .capsule)
         }
         .buttonStyle(.pressable)
         .help(address.full)

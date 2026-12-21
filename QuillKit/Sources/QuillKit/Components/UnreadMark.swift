@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The small rotated square that marks unread mail.
 struct UnreadMark: View {
+    @Environment(\.rowInk) private var ink
+
     #if os(macOS)
     @ScaledMetric(relativeTo: .callout) private var size = 6.5
     #else
@@ -13,7 +15,7 @@ struct UnreadMark: View {
     var body: some View {
         let baselineOffset = size * 0.45
         RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-            .fill(Palette.accent)
+            .fill(ink.mark)
             .frame(width: size, height: size)
             .rotationEffect(.degrees(45))
             .frame(width: box, height: box)

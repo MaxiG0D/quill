@@ -15,7 +15,7 @@ struct TextRoleModifier: ViewModifier {
 
     #if os(macOS)
     private static let displayBase = 26.0
-    private static let titleBase = 28.0
+    private static let titleBase = 34.0
 
     // macOS has no Dynamic Type, and its text styles run small, so sizes are set directly.
     private var font: Font {
@@ -33,8 +33,8 @@ struct TextRoleModifier: ViewModifier {
         }
     }
     #else
-    private static let displayBase = 34.0
-    private static let titleBase = 28.0
+    private static let displayBase = 40.0
+    private static let titleBase = 30.0
 
     private var font: Font {
         switch role {

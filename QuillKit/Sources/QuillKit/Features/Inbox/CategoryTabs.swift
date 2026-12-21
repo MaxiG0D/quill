@@ -15,10 +15,10 @@ struct CategoryTabs: View {
                     } label: {
                         Text(category.title)
                             .textRole(.chip)
-                            .foregroundStyle(isOn ? Palette.onFill : Palette.secondaryLabel)
+                            .foregroundStyle(isOn ? Palette.onFill : Palette.label)
                             .padding(.horizontal, Spacing.s)
                             .padding(.vertical, Spacing.xxs + 2)
-                            .background(isOn ? Palette.accentFill : Palette.fill, in: .capsule)
+                            .background(isOn ? Palette.accentFill : Palette.surface, in: .capsule)
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.pressable)

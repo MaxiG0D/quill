@@ -5,6 +5,8 @@ struct InboxCodeChip: View {
     let code: SignInCode
     var onTint = false
 
+    @Environment(\.rowInk) private var ink
+    @Environment(\.isOnAccent) private var isOnAccent
     @State private var copied = 0
     @State private var isCopied = false
     @State private var resetTask: Task<Void, Never>?
@@ -20,10 +22,10 @@ struct InboxCodeChip: View {
                     .monospacedDigit()
             }
             .lineLimit(1)
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(ink.accent)
             .padding(.horizontal, Spacing.xs)
             .padding(.vertical, 3)
-            .background(onTint ? Palette.surface : Palette.accentTint, in: .capsule)
+            .background(isOnAccent ? Palette.onFill.opacity(0.16) : (onTint ? Palette.surface : Palette.accentTint), in: .capsule)
         }
         .buttonStyle(.pressable)
         .help("Copy verification code")

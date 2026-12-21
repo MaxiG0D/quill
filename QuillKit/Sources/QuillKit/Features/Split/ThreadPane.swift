@@ -51,11 +51,11 @@ private struct ReadingSlab: View {
         ZStack(alignment: .top) {
             Palette.surface
             LinearGradient(
-                colors: [Palette.accentTint, Palette.accentTint.opacity(0)],
+                colors: [Palette.heroTop, Palette.heroTop.opacity(0)],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 240)
+            .frame(height: 300)
             .opacity(tinted ? 1 : 0)
         }
         .ignoresSafeArea()

@@ -5,10 +5,10 @@ import SwiftUI
 /// Roles: accent marks unread mail, pins and counts. Warm is for Compose and stars.
 /// Destructive is for Delete.
 enum Palette {
-    static let background = Color(light: 0xF5F6F3, dark: 0x0B100F)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x141A19)
-    static let fill = Color(light: 0xECEEE9, dark: 0x1D2523)
-    static let separator = Color(light: 0xE1E4DE, dark: 0x27312E)
+    static let background = Color(light: 0xF5F6F3, dark: 0x0F1514)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x1A2220)
+    static let fill = Color(light: 0xECEEE9, dark: 0x232C2A)
+    static let separator = Color(light: 0xE1E4DE, dark: 0x29332F)
     static let label = Color(light: 0x151918, dark: 0xEDF1EF)
     static let secondaryLabel = Color(light: 0x5D6561, dark: 0x94A09B)
     /// The preview line of mail that has been read.
@@ -26,6 +26,12 @@ enum Palette {
 
     /// Text and glyphs that sit on a filled accent, warm or destructive surface.
     static let onFill = Color.white
+    /// Quieter text on a filled accent surface.
+    static let onAccentSecondary = Color(hex: 0xD3E8E4)
+    /// Unread marks, pins and stars on a filled accent surface.
+    static let onAccentWarm = Color(hex: 0xFFC3A0)
+    /// Swipe pills under a row that is itself filled with the accent.
+    static let accentDeep = Color(light: 0x064A47, dark: 0x0A524C)
     /// The top of the Inbox header gradient, which fades into `background`.
-    static let heroTop = Color(light: 0xD8EAE5, dark: 0x153F39)
+    static let heroTop = Color(light: 0xC5E2DB, dark: 0x17463F)
 }

@@ -5,6 +5,7 @@ import SwiftUI
 struct PinnedCard: View {
     @Environment(MailStore.self) private var store
     @Environment(Router.self) private var router: Router?
+    @Environment(\.rowInk) private var ink
 
     let thread: MailThread
 
@@ -45,7 +46,7 @@ struct PinnedCard: View {
                 if isInBulkSelection {
                     Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(isChecked ? Palette.accent : Palette.secondaryLabel)
+                        .foregroundStyle(isChecked ? ink.accent : ink.secondary)
                         .padding(.top, Spacing.xs)
                 }
                 if let sender = thread.sender {
@@ -59,7 +60,7 @@ struct PinnedCard: View {
                         Text(thread.sender?.displayName ?? "")
                             .textRole(.sender(unread: thread.isUnread))
                             .fontWeight(thread.isUnread ? .heavy : .bold)
-                            .foregroundStyle(Palette.label)
+                            .foregroundStyle(ink.label)
                             .lineLimit(1)
                             .allowsTightening(true)
                             .minimumScaleFactor(0.85)
@@ -67,23 +68,27 @@ struct PinnedCard: View {
                         if thread.messages.count > 1 {
                             Text("\(thread.messages.count)")
                                 .textRole(.meta)
-                                .foregroundStyle(Palette.secondaryLabel)
+                                .foregroundStyle(ink.secondary)
                                 .fixedSize()
                                 .accessibilityLabel("\(thread.messages.count) messages")
                         }
                         Spacer(minLength: Spacing.xs)
+                        Image(systemName: "pin.fill")
+                            .font(.caption)
+                            .foregroundStyle(ink.mark)
+                            .accessibilityLabel("Pinned")
                         ThreadStatus(thread: thread)
                             .fixedSize()
                     }
                     Text(thread.subject)
-                        .textRole(.subject(unread: thread.isUnread))
-                        .foregroundStyle(thread.isUnread ? Palette.label : Palette.secondaryLabel)
-                        .lineLimit(1)
+                        .font(.system(.headline, design: .serif, weight: .semibold))
+                        .foregroundStyle(ink.label)
+                        .lineLimit(2)
                 }
             }
             Text(thread.preview)
                 .font(.subheadline)
-                .foregroundStyle(thread.isUnread ? Palette.secondaryLabel : Palette.tertiaryLabel)
+                .foregroundStyle(thread.isUnread ? ink.secondary : ink.tertiary)
                 .lineLimit(2)
             if hasAccessories {
                 FlowLayout(spacing: Spacing.xs) {
@@ -106,7 +111,7 @@ struct PinnedCard: View {
                         )
                     }
                     ForEach(resolvedLabels) { label in
-                        LabelChip(label)
+                        LabelChip(label, isPlain: true)
                     }
                 }
             }

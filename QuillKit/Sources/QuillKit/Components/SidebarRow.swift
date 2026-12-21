@@ -56,11 +56,7 @@ struct SidebarRow: View {
                 .accessibilityHidden(true)
         case .swatch(let tone):
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(tone.fill)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(tone.ink, lineWidth: 1.5)
-                }
+                .fill(tone.solid)
                 .frame(width: 14, height: 14)
                 .accessibilityHidden(true)
         }

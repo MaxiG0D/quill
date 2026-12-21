@@ -83,8 +83,11 @@ struct ThreadList: View {
                             ThreadListRow(thread: thread, isPinned: section.kind == .pinned)
                         }
                     } header: {
-                        SectionHeader(kind: section.kind)
-                            .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.xxs, bottom: Spacing.xs, trailing: 0))
+                        // The pinned card names itself with its color and pin.
+                        if section.kind != .pinned {
+                            SectionHeader(kind: section.kind)
+                                .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.xxs, bottom: Spacing.xs, trailing: 0))
+                        }
                     }
                 }
                 if store.hasMoreThreads {

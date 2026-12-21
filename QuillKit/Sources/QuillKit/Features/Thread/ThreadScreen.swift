@@ -14,7 +14,7 @@ struct ThreadScreen: View {
 
     var body: some View {
         ZStack {
-            Palette.background.ignoresSafeArea()
+            HeroBackground(depth: 340)
             if let thread {
                 ThreadConversation(thread: thread)
                     .toolbar {

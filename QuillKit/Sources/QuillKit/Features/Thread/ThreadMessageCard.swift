@@ -23,6 +23,10 @@ struct ThreadMessageCard: View {
         }
         .padding(isExpanded ? Spacing.l : Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface, in: .rect(cornerRadius: Radius.large))
+        .background {
+            RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+                .fill(Palette.surface)
+                .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        }
     }
 }

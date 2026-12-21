@@ -15,7 +15,7 @@ struct MailboxTitle: View {
             if count > 0 {
                 Text(count, format: .number)
                     .textRole(.count)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.warm)
                     .contentTransition(.numericText())
                     .transition(.opacity)
                     .accessibilityLabel("\(count) unread")

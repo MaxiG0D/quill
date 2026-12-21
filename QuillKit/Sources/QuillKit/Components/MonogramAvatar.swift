@@ -8,6 +8,8 @@ struct MonogramAvatar: View {
 
     @Environment(SenderPictures.self) private var pictures: SenderPictures?
 
+    @Environment(\.isOnAccent) private var isOnAccent
+
     let contact: Contact
     var size: Size = .medium
 
@@ -23,9 +25,9 @@ struct MonogramAvatar: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 2)
-            .foregroundStyle(contact.tone.ink)
+            .foregroundStyle(isOnAccent ? contact.tone.solid : Palette.onFill)
             .frame(width: size.rawValue, height: size.rawValue)
-            .background(contact.tone.fill)
+            .background(isOnAccent ? Palette.onFill : contact.tone.solid)
             .overlay {
                 // The initials stay underneath until the picture arrives, and if it never does.
                 if let picture {

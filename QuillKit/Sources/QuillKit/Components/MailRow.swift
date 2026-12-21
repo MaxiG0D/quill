@@ -4,6 +4,7 @@ import SwiftUI
 struct MailRow: View {
     @Environment(MailStore.self) private var store
     @Environment(Router.self) private var router: Router?
+    @Environment(\.rowInk) private var ink
 
     let thread: MailThread
     var avatarSize: MonogramAvatar.Size = .medium
@@ -11,7 +12,7 @@ struct MailRow: View {
     var query = ""
     /// Replaces the preview line, for search excerpts.
     var excerpt: String?
-    /// True when the row sits on `Palette.accentTint` (selected in the wide layout).
+    /// True when the row sits on `Palette.accentTint` (ticked in the compact list).
     var isSelected = false
 
     @State private var loadingAttachmentID: Attachment.ID?
@@ -50,7 +51,7 @@ struct MailRow: View {
             if isInBulkSelection {
                 Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isChecked ? Palette.accent : Palette.secondaryLabel)
+                    .foregroundStyle(isChecked ? ink.accent : ink.secondary)
                     .accessibilityLabel(isChecked ? "Selected" : "Not selected")
             }
             if let sender = thread.sender {
@@ -64,7 +65,7 @@ struct MailRow: View {
                     Text(thread.sender?.displayName ?? "")
                         .textRole(.sender(unread: thread.isUnread))
                         .fontWeight(thread.isUnread ? .heavy : .bold)
-                        .foregroundStyle(Palette.label)
+                        .foregroundStyle(ink.label)
                         .lineLimit(1)
                         .allowsTightening(true)
                         .minimumScaleFactor(0.85)
@@ -72,7 +73,7 @@ struct MailRow: View {
                     if thread.messages.count > 1 {
                         Text("\(thread.messages.count)")
                             .textRole(.meta)
-                            .foregroundStyle(Palette.secondaryLabel)
+                            .foregroundStyle(ink.secondary)
                             .fixedSize()
                             .accessibilityLabel("\(thread.messages.count) messages")
                     }
@@ -83,23 +84,23 @@ struct MailRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
                     HighlightedText(text: thread.subject, query: query, onTint: isSelected)
                         .textRole(.subject(unread: thread.isUnread))
-                        .foregroundStyle(thread.isUnread ? Palette.label : Palette.secondaryLabel)
+                        .foregroundStyle(thread.isUnread ? ink.label : ink.secondary)
                         .lineLimit(1)
                     Spacer(minLength: Spacing.xs)
                     if let label = resolvedLabels.first {
-                        LabelChip(label)
+                        LabelChip(label, isPlain: true)
                             .fixedSize()
                         if resolvedLabels.count > 1 {
                             Text("+\(resolvedLabels.count - 1)")
                                 .textRole(.meta)
-                                .foregroundStyle(Palette.secondaryLabel)
+                                .foregroundStyle(ink.secondary)
                                 .fixedSize()
                         }
                     }
                 }
                 HighlightedText(text: excerpt ?? thread.preview, query: query, onTint: isSelected)
                     .textRole(.preview)
-                    .foregroundStyle(thread.isUnread ? Palette.secondaryLabel : Palette.tertiaryLabel)
+                    .foregroundStyle(thread.isUnread ? ink.secondary : ink.tertiary)
                     .lineLimit(1)
                 if upcomingEvent != nil || signInCode != nil || !attachments.isEmpty {
                     FlowLayout(spacing: Spacing.xxs + 2) {

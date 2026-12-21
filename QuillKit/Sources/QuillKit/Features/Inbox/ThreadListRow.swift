@@ -27,18 +27,24 @@ struct ThreadListRow: View {
                 .hidesNavigationLinkIndicator()
             }
         }
-        .threadSwipeActions(thread, insets: EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m))
-        .listRowBackground((isPinned || isBulkSelected) ? Palette.accentTint : Palette.surface)
-        .listRowSeparatorTint(Palette.separator)
+        .threadSwipeActions(thread, insets: EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m), onAccent: isPinned)
+        .listRowBackground(rowBackground)
+        .listRowSeparatorTint(isPinned ? Palette.onFill.opacity(0.2) : Palette.separator)
         .contextMenu {
             ThreadActions(thread: thread)
         }
+    }
+
+    private var rowBackground: Color {
+        if isPinned { return Palette.accentFill }
+        return isBulkSelected ? Palette.accentTint : Palette.surface
     }
 
     @ViewBuilder
     private var rowContent: some View {
         if isPinned {
             PinnedCard(thread: thread)
+                .environment(\.isOnAccent, true)
         } else {
             MailRow(thread: thread, isSelected: isBulkSelected)
         }
@@ -53,8 +59,11 @@ struct ThreadSwipeActions: ViewModifier {
 
     let thread: MailThread
     let insets: EdgeInsets
+    /// True when the row is filled with the accent, so accent pills need a deeper tone.
+    var onAccent = false
 
     private var prefs: MailPreferences { .shared }
+    private var accentPill: Color { onAccent ? Palette.accentDeep : Palette.accentFill }
 
     func body(content: Content) -> some View {
         content
@@ -77,9 +86,9 @@ struct ThreadSwipeActions: ViewModifier {
         switch action {
         case .archive:
             if thread.folder == .archive || thread.folder == .trash {
-                SwipeItem(title: "Inbox", symbol: "tray.and.arrow.down", tint: Palette.accentFill, removesRow: !store.hasSearchQuery, action: moveToInbox)
+                SwipeItem(title: "Inbox", symbol: "tray.and.arrow.down", tint: accentPill, removesRow: !store.hasSearchQuery, action: moveToInbox)
             } else {
-                SwipeItem(title: "Archive", symbol: "archivebox", tint: Palette.accentFill, removesRow: store.archiveRemovesRow, action: archive)
+                SwipeItem(title: "Archive", symbol: "archivebox", tint: accentPill, removesRow: store.archiveRemovesRow, action: archive)
             }
         case .delete:
             thread.folder == .trash ? nil
@@ -88,7 +97,7 @@ struct ThreadSwipeActions: ViewModifier {
             SwipeItem(
                 title: thread.isUnread ? "Read" : "Unread",
                 symbol: thread.isUnread ? "envelope.open" : "envelope.badge",
-                tint: Palette.accentFill,
+                tint: accentPill,
                 removesRow: false,
                 action: toggleUnread
             )
@@ -149,8 +158,8 @@ struct ThreadSwipeActions: ViewModifier {
 }
 
 extension View {
-    func threadSwipeActions(_ thread: MailThread, insets: EdgeInsets) -> some View {
-        modifier(ThreadSwipeActions(thread: thread, insets: insets))
+    func threadSwipeActions(_ thread: MailThread, insets: EdgeInsets, onAccent: Bool = false) -> some View {
+        modifier(ThreadSwipeActions(thread: thread, insets: insets, onAccent: onAccent))
     }
 }
 

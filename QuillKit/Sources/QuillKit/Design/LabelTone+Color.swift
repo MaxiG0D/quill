@@ -12,6 +12,17 @@ extension LabelTone {
         }
     }
 
+    /// The full-strength color behind white initials, file types and sidebar swatches.
+    var solid: Color {
+        switch self {
+        case .teal: Color(hex: 0x0B6E69)
+        case .slate: Color(hex: 0x44639A)
+        case .amber: Color(hex: 0xA0650E)
+        case .plum: Color(hex: 0x87507A)
+        case .olive: Color(hex: 0x66752A)
+        }
+    }
+
     /// The text color that sits on `fill`.
     var ink: Color {
         switch self {
