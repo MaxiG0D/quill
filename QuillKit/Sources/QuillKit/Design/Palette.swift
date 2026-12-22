@@ -24,6 +24,11 @@ enum Palette {
     static let destructiveFill = Color(light: 0xC62828, dark: 0xC93434)
     static let neutralFill = Color(light: 0x5D6561, dark: 0x3C4744)
 
+    /// The envelope a sent message leaves in.
+    static let envelope = Color(light: 0xE6F1ED, dark: 0xDDE7E3)
+    static let envelopeFlap = Color(light: 0xD6E7E2, dark: 0xC9D9D4)
+    static let envelopeInside = Color(light: 0xB9D2CB, dark: 0x9DB8B0)
+
     /// Text and glyphs that sit on a filled accent, warm or destructive surface.
     static let onFill = Color.white
     /// Quieter text on a filled accent surface.

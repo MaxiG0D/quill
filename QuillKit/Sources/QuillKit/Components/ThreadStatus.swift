@@ -13,7 +13,7 @@ struct ThreadStatus: View {
                 Image(systemName: "star.fill")
                     .font(.caption)
                     .foregroundStyle(ink.warm)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(PopTransition())
                     .accessibilityLabel("Starred")
             }
             if thread.isSnoozed(at: store.now), let wake = thread.snoozedUntil {
@@ -39,6 +39,7 @@ struct ThreadStatus: View {
                     .foregroundStyle(thread.isUnread ? ink.accent : ink.secondary)
             }
         }
-        .animation(Motion.quick, value: thread.isStarred)
+        .animation(Motion.pop, value: thread.isStarred)
+        .starBurst(when: thread.isStarred, color: ink.warm)
     }
 }

@@ -9,7 +9,7 @@ struct MessageHeader: View {
     let message: Message
     var thread: MailThread? = nil
     let isExpanded: Bool
-    /// Shows the full date and the thread's star, as the wide layout does.
+    /// Shows the full date, as the wide layout does.
     var isDetailed = false
     var isStarred = false
     /// When set, tapping the header collapses or expands the message without nesting buttons.
@@ -142,17 +142,22 @@ struct MessageHeader: View {
                 .minimumScaleFactor(isExpanded ? 1 : 0.85)
                 .layoutPriority(1)
             Spacer(minLength: Spacing.xs)
-            if isDetailed && isStarred && isExpanded {
-                Image(systemName: "star.fill")
-                    .font(.caption)
-                    .foregroundStyle(Palette.warm)
-                    .accessibilityLabel("Starred")
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                if isStarred && isExpanded {
+                    Image(systemName: "star.fill")
+                        .font(.caption)
+                        .foregroundStyle(Palette.warm)
+                        .transition(PopTransition())
+                        .accessibilityLabel("Starred")
+                }
+                Text(date)
+                    .textRole(.meta)
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            Text(date)
-                .textRole(.meta)
-                .foregroundStyle(Palette.secondaryLabel)
-                .lineLimit(1)
-                .fixedSize()
+            .animation(Motion.pop, value: isStarred)
+            .starBurst(when: isStarred && isExpanded, color: Palette.warm)
         }
     }
 

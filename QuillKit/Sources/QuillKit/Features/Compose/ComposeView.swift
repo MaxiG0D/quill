@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 /// The message composer, presented as a sheet.
 struct ComposeView: View {
     @Environment(MailStore.self) private var store
+    @Environment(Router.self) private var router: Router?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.fontResolutionContext) private var fontContext
 
     private let original: Draft
@@ -288,13 +290,13 @@ struct ComposeView: View {
         draft.htmlBody = renderedHTML(from: text)
         if MailPreferences.shared.undoSendEnabled {
             store.scheduleSend(draft)
-            dismiss()
+            leave()
             return
         }
         isSending = true
         Task {
             if await store.send(draft) {
-                dismiss()
+                leave()
             } else {
                 // Present send errors inside this sheet so iOS does not swallow them behind it.
                 errorMessage = store.alert ?? "Could not send message."
@@ -302,6 +304,14 @@ struct ComposeView: View {
             }
             isSending = false
         }
+    }
+
+    /// Closes the composer with its message flying off in an envelope.
+    private func leave() {
+        if !reduceMotion {
+            router?.sentLetter = SentLetter(subject: draft.subject)
+        }
+        dismiss()
     }
 
     private func cancel() {

@@ -16,7 +16,7 @@ struct MailboxTitle: View {
                 Text(count, format: .number)
                     .textRole(.count)
                     .foregroundStyle(Palette.warm)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericText(value: Double(count)))
                     .transition(.opacity)
                     .accessibilityLabel("\(count) unread")
             }
@@ -29,7 +29,7 @@ struct MailboxTitle: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .animation(Motion.quick, value: count)
+        .animation(Motion.land, value: count)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

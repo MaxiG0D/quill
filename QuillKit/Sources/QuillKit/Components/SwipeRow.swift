@@ -35,6 +35,21 @@ final class SwipeCoordinator {
     static let shared = SwipeCoordinator()
     private(set) var openID: String?
     let changes = PassthroughSubject<String?, Never>()
+    /// The rows on screen, each with the way to run one of its actions as a full swipe would.
+    private var rows: [String: (token: UUID, run: (String) -> Bool)] = [:]
+
+    func register(_ id: String, token: UUID, run: @escaping (String) -> Bool) {
+        rows[id] = (token, run)
+    }
+
+    func unregister(_ id: String, token: UUID) {
+        if rows[id]?.token == token { rows[id] = nil }
+    }
+
+    /// Slides a row off with the action of that title. False when no such row is on screen.
+    func leave(_ id: String, title: String) -> Bool {
+        rows[id]?.run(title) ?? false
+    }
 
     func open(_ id: String?) {
         guard id != openID else { return }
@@ -86,6 +101,9 @@ private struct SwipeRowModifier: ViewModifier {
     @State private var raw: CGFloat = 0
     @State private var isDragging = false
     @State private var isCommitting = false
+    /// The action that covers the others. The first one, unless another was tapped.
+    @State private var leadID: String?
+    @State private var token = UUID()
     @State private var width: CGFloat = 0
     /// The row's natural height, kept from before it starts collapsing.
     @State private var height: CGFloat = 0
@@ -114,6 +132,7 @@ private struct SwipeRowModifier: ViewModifier {
                     armDistance: armDistance(items(for: offset).count),
                     leading: leading,
                     trailing: trailing,
+                    leadID: leadID,
                     onTap: tap
                 )
             }
@@ -146,6 +165,7 @@ private struct SwipeRowModifier: ViewModifier {
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled, offset != 0 { settle(to: 0) }
             }
+            .onAppear { coordinator.register(id, token: token, run: run) }
             .onDisappear(perform: disappeared)
             .accessibilityActions {
                 ForEach(accessibilityItems) { item in
@@ -270,8 +290,8 @@ private struct SwipeRowModifier: ViewModifier {
     /// Opening carries a touch past the buttons and eases back onto them.
     private static let open = Spring(response: 0.4, dampingRatio: 0.84)
     /// A full swipe leaves at the flick's speed and keeps going.
-    private static let leave = Spring(response: 0.3, dampingRatio: 1)
-    private static let foldAway = Spring(response: 0.32, dampingRatio: 1)
+    private static let leave = Spring(response: 0.26, dampingRatio: 1)
+    private static let foldAway = Spring(response: 0.27, dampingRatio: 1)
     private static let restore = Spring(response: 0.44, dampingRatio: 0.92)
 
     /// Heads for a resting place. With no release speed the spring keeps whatever speed it already has,
@@ -286,6 +306,20 @@ private struct SwipeRowModifier: ViewModifier {
         }
     }
 
+    /// Runs an action from outside the row, such as Archive in the open email.
+    private func run(_ title: String) -> Bool {
+        guard isEnabled else { return false }
+        if isCommitting { return true }
+        if let item = trailing.first(where: { $0.title == title }) {
+            commit(item, sign: -1)
+        } else if let item = leading.first(where: { $0.title == title }) {
+            commit(item, sign: 1)
+        } else {
+            return false
+        }
+        return true
+    }
+
     private func tap(_ item: SwipeItem) {
         commit(item, sign: offset < 0 ? -1 : 1)
     }
@@ -297,13 +331,14 @@ private struct SwipeRowModifier: ViewModifier {
             return
         }
         isCommitting = true
+        leadID = item.id
         if !isArmed {
             arm.retarget(1)
         }
         motion.animate(to: sign * (width + Spacing.xs), spring: Self.leave, velocity: velocity)
         // The fold starts while the row is still leaving, so the two read as one motion.
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(110))
+            try? await Task.sleep(for: .milliseconds(95))
             fold.animate(to: 1, spring: Self.foldAway, landsFlush: true) {
                 item.action()
                 coordinator.close(id)
@@ -317,6 +352,7 @@ private struct SwipeRowModifier: ViewModifier {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(700))
             isCommitting = false
+            leadID = nil
             isArmed = false
             arm = ArmMotion()
             fold.animate(to: 0, spring: Self.restore, landsFlush: true)
@@ -327,6 +363,7 @@ private struct SwipeRowModifier: ViewModifier {
     /// A row that scrolls away or is reused never keeps a clock running or comes back half open.
     /// A removal in flight jumps to its end, so its action still runs.
     private func disappeared() {
+        coordinator.unregister(id, token: token)
         isDragging = false
         if isCommitting {
             motion.finish()
@@ -504,6 +541,7 @@ private struct SwipeActionsLayer: View {
     let armDistance: CGFloat
     let leading: [SwipeItem]
     let trailing: [SwipeItem]
+    let leadID: String?
     let onTap: (SwipeItem) -> Void
 
     static let pad: CGFloat = 6
@@ -518,6 +556,7 @@ private struct SwipeActionsLayer: View {
                 arm: arm.value(at: context.date),
                 armDistance: armDistance,
                 items: isTrailing ? trailing : leading,
+                leadID: leadID,
                 onTap: onTap
             )
         }
@@ -537,6 +576,8 @@ private struct SwipePills: View {
     let armDistance: CGFloat
     /// The first item is the one a full swipe runs.
     let items: [SwipeItem]
+    /// The action taking over. Without one, the first does.
+    let leadID: String?
     let onTap: (SwipeItem) -> Void
 
     private static let maxRadius: CGFloat = 20
@@ -554,6 +595,7 @@ private struct SwipePills: View {
             let even = available / count
             let fullHeight = max(0, (proxy.size.height - 2 * pad) * (1 - collapse))
             let midY = proxy.size.height / 2
+            let lead = items.firstIndex { $0.id == leadID } ?? 0
             let stripMinX = isTrailing ? proxy.size.width - reveal : 0
 
             ZStack(alignment: .topLeading) {
@@ -561,10 +603,11 @@ private struct SwipePills: View {
                     // On screen the first action sits at the outer edge, like the system's.
                     let slot = CGFloat(isTrailing ? items.count - 1 - index : index)
                     let slotX = stripMinX + pad + slot * (even + spacing)
-                    if index == 0 {
+                    if index == lead {
                         let width = max(0, lerp(even, available, stretch) + lean * 8)
                         let height = min(fullHeight, width)
-                        let x = isTrailing ? slotX + even - width : slotX
+                        // It grows away from its own end of the strip.
+                        let x = slot == 0 ? slotX : slotX + even - width
                         // The icon glides from the middle to the side next to the row.
                         let nearRow = isTrailing ? min(width / 2, fullHeight / 2) : max(width / 2, width - fullHeight / 2)
                         let iconX = lerp(width / 2, nearRow, min(max(stretch, 0), 1.15))
@@ -576,7 +619,7 @@ private struct SwipePills: View {
                             .allowsHitTesting(width > 24)
                     } else {
                         let height = min(fullHeight, even)
-                        let pull = (isTrailing ? 1 : -1) * even * 0.35 * progress
+                        let pull = (slot == 0 ? 1 : -1) * even * 0.35 * progress
                         pill(item, width: even, height: height, fullHeight: fullHeight, iconX: even / 2, pop: 1,
                              iconOpacity: 1 - smoothstep(0, 0.45, progress))
                             .scaleEffect(lerp(1, 0.55, progress))

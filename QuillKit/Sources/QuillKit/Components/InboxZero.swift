@@ -41,7 +41,7 @@ struct InboxZero: View {
         if reduceMotion {
             hasAppeared = true
         } else {
-            withAnimation(.spring(duration: 0.7, bounce: 0.35).delay(0.1)) {
+            withAnimation(.spring(duration: 0.6, bounce: 0.48).delay(0.08)) {
                 hasAppeared = true
             }
         }

@@ -17,7 +17,8 @@ struct ThreadConversation: View {
                 ThreadHeading(thread: thread)
                     .padding(.horizontal, Spacing.xxs)
                     .padding(.bottom, Spacing.xs)
-                ForEach(thread.messages) { message in
+                    .rises(0)
+                ForEach(Array(thread.messages.enumerated()), id: \.element.id) { index, message in
                     ThreadMessageCard(
                         message: message,
                         thread: thread,
@@ -25,6 +26,7 @@ struct ThreadConversation: View {
                     ) {
                         toggle(message)
                     }
+                    .rises(index + 1)
                 }
             }
             .padding(.horizontal, Spacing.m)

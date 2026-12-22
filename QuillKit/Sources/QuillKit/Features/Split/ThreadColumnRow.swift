@@ -32,13 +32,22 @@ struct ThreadColumnRow: View {
         .animation(Motion.quick, value: isSelected)
         .animation(Motion.quick, value: isHovering)
         #if os(macOS)
-        .threadSwipeActions(thread, insets: EdgeInsets())
+        .threadSwipeActions(thread, insets: EdgeInsets(), onAccent: isSelected)
+        .opacity(isFlying ? 0 : 1)
+        .pinFlightRow(thread.id, isPinned: thread.isPinned)
         .background { card }
         #else
-        .threadSwipeActions(thread, insets: .columnRow)
+        .threadSwipeActions(thread, insets: .columnRow, onAccent: isSelected)
+        .opacity(isFlying ? 0 : 1)
+        .pinFlightRow(thread.id, isPinned: thread.isPinned)
         .listRowBackground(card.padding(.horizontal, Spacing.xs))
         .listRowSeparator(.hidden)
         #endif
+    }
+
+    /// Its email is still on the way up to it.
+    private var isFlying: Bool {
+        thread.isPinned && PinFlight.shared.thread?.id == thread.id
     }
 
     private var isSelected: Bool {

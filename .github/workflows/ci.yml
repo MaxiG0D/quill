@@ -51,6 +51,28 @@ jobs:
             -skipPackagePluginValidation \
             | tee build/iphone.log | xcbeautify --renderer github-actions
 
+      # A film of the animations, cut into sheets of frames that can be looked at in the repository.
+      - name: Film the motion on iPhone
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          command -v ffmpeg > /dev/null || brew install --quiet ffmpeg > /dev/null
+          xcrun simctl io "$IPHONE_UDID" recordVideo --codec h264 --force build/motion.mov &
+          FILM=$!
+          xcodebuild test-without-building \
+            -project Quill.xcodeproj -scheme Quill \
+            -destination "platform=iOS Simulator,id=$IPHONE_UDID" \
+            -only-testing:QuillUITests/MotionTests \
+            -resultBundlePath build/motion.xcresult \
+            | tee build/motion.log | xcbeautify --renderer github-actions || RESULT=$?
+          kill -INT "$FILM"; wait "$FILM" || true
+          mkdir -p Screenshots/motion && rm -f Screenshots/motion/*
+          # Still frames are dropped, so what is left is movement.
+          ffmpeg -loglevel error -i build/motion.mov \
+            -vf "fps=30,scale=190:-2,mpdecimate=hi=64*4:lo=64*2:frac=0.02,tile=12x5:padding=4" \
+            -fps_mode vfr -q:v 5 Screenshots/motion/%02d.jpg || true
+          exit "${RESULT:-0}"
+
       - name: Screenshot on iPad
         if: ${{ !cancelled() }}
         run: |
