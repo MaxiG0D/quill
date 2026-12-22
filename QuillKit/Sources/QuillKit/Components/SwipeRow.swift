@@ -88,7 +88,7 @@ private struct SwipeRowModifier: ViewModifier {
     /// display frame, once released. No SwiftUI animation is involved, so nothing in the list can cut it short.
     @State private var motion = SwipeMotion(resting: 0.25)
     /// 0 normally; 1 once a removed row has folded its height away after sliding off.
-    @State private var fold = SwipeMotion(resting: 0.01)
+    @State private var fold = SwipeMotion(resting: 0.002)
     /// 0 while the actions share the space, 1 once the first one has taken it all.
     @State private var arm = ArmMotion()
     /// Re-renders the pills once the merge has settled, so their clock stops.
@@ -341,7 +341,8 @@ private struct SwipeRowModifier: ViewModifier {
         // The fold starts while the row is still leaving, so the two read as one motion.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(95))
-            fold.animate(to: 1, spring: Self.foldAway, landsFlush: true) {
+            // The list closes the last few points itself as it drops the row, so the gap never sits still.
+            fold.animate(to: 1, spring: Self.foldAway, landsFlush: true, within: 0.08) {
                 item.action()
                 coordinator.close(id)
                 restoreIfStillHere()
@@ -389,6 +390,8 @@ private final class SwipeMotion {
     @ObservationIgnored private var spring = Spring()
     @ObservationIgnored private var landsFlush = false
     @ObservationIgnored private var completion: (() -> Void)?
+    /// How close ends the current motion.
+    @ObservationIgnored private var reach = 0.0
     @ObservationIgnored private var ticker: FrameTicker?
     /// How close counts as there, in the value's own units.
     @ObservationIgnored private let resting: Double
@@ -413,8 +416,10 @@ private final class SwipeMotion {
         spring: Spring,
         velocity: CGFloat? = nil,
         landsFlush: Bool = false,
+        within: Double? = nil,
         completion: (() -> Void)? = nil
     ) {
+        reach = within ?? resting
         target = newTarget
         self.spring = spring
         self.landsFlush = landsFlush
@@ -444,7 +449,7 @@ private final class SwipeMotion {
         var speed = velocity
         spring.update(value: &next, velocity: &speed, target: goal, deltaTime: dt)
         let crossed = landsFlush && (next - goal) * (current - goal) < 0
-        if crossed || (abs(next - goal) < resting && abs(speed) < resting * 30) {
+        if crossed || (abs(next - goal) < reach && abs(speed) < reach * 30) {
             finish()
             return false
         }
@@ -569,6 +574,13 @@ private struct SwipeActionsLayer: View {
     }
 }
 
+/// Stays solid while pressed: a dimmed pill would show the ones it stretches over.
+private struct PillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
 /// Lays out one side's pills for a given reveal. At the arm line the first action stretches across
 /// the others, which stay in place, shrink and fade underneath it.
 private struct SwipePills: View {
@@ -665,7 +677,7 @@ private struct SwipePills: View {
                 }
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillButtonStyle())
         .accessibilityLabel(item.title)
     }
 

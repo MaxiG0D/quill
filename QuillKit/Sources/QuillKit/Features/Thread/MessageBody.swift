@@ -71,7 +71,8 @@ struct MessageBody: View {
             if let address, let place {
                 AddressCard(address: address, coordinate: place)
                     .padding(.bottom, Spacing.xs)
-                    .transition(.opacity)
+                    // The text moves out of the way first, so the two never overlap.
+                    .transition(.asymmetric(insertion: .opacity.animation(Motion.quick.delay(0.16)), removal: .opacity))
             }
             if let html = message.html {
                 HTMLMessageView(html: html, inlineImages: message.inlineImages)

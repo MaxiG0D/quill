@@ -30,7 +30,7 @@ final class MotionTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
         // The second button from the edge.
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: app.frame.width - 139, dy: frame.midY))
+            .withOffset(CGVector(dx: frame.maxX - 107, dy: frame.midY))
             .tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
         XCTAssertFalse(self.row("Appointment on Tuesday", in: app).exists)
