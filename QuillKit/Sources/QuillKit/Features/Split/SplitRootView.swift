@@ -60,7 +60,7 @@ struct SplitRootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(Motion.land, value: store.toast)
+        .animation(Motion.list, value: store.toast)
         #if os(iOS)
         // Compose ends the bottom row: level with Search under the list, and in the trailing
         // corner of the screen, under the iPhone Duo's action rail when it has one.
@@ -132,7 +132,7 @@ struct SplitRootView: View {
 
     private func compose() {
         if router.draft == nil {
-            router.composeFromButton()
+            router.draft = Draft()
         }
     }
 

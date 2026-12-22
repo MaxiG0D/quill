@@ -9,10 +9,6 @@ final class Router {
     var path: [MailThread.ID] = []
     /// The message being written. Setting it presents the composer.
     var draft: Draft?
-    /// The message started from the Compose button, which it grows out of. A reply just slides up.
-    private(set) var buttonDraftID: Draft.ID?
-    /// The message that just left the composer, while its envelope flies off.
-    var sentLetter: SentLetter?
     /// A message asked for while another was open, such as a mailto link. It opens once that one closes.
     private(set) var waitingDraft: Draft?
     /// The thread whose custom snooze date/time picker is open.
@@ -22,14 +18,6 @@ final class Router {
     var isShowingMailboxes = false
     var isShowingSettings = false
     var isSearching = false
-
-    static let composeZoomID = "compose"
-
-    func composeFromButton() {
-        let draft = Draft()
-        buttonDraftID = draft.id
-        self.draft = draft
-    }
 
     /// Opens the composer with `draft`, or keeps it for when the message being written closes.
     func compose(_ draft: Draft) {

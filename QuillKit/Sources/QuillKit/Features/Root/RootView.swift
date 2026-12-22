@@ -11,7 +11,6 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    @Namespace private var zoom
     @State private var isShowingAlert = false
     @State private var isFindingRequested = false
     private var taps: NotificationTaps { .shared }
@@ -23,9 +22,6 @@ struct RootView: View {
     // In two halves, so the compiler can type-check each in time.
     var body: some View {
         presented
-            .overlay { PinFlightLayer() }
-            .overlay { sentLetter }
-            .environment(\.zoomNamespace, zoom)
             .onChange(of: store.account, initial: true) {
                 session?.syncActiveProfile(store.account)
             }
@@ -75,19 +71,6 @@ struct RootView: View {
             }
     }
 
-    @ViewBuilder
-    private var sentLetter: some View {
-        if let letter = router.sentLetter {
-            SentLetterFlight(letter: letter)
-                .id(letter.id)
-                .ignoresSafeArea()
-                .task {
-                    try? await Task.sleep(for: .seconds(SentLetterFlight.duration))
-                    if router.sentLetter == letter { router.sentLetter = nil }
-                }
-        }
-    }
-
     /// The layout with everything that opens over it.
     @ViewBuilder
     private var presented: some View {
@@ -102,7 +85,6 @@ struct RootView: View {
         .tint(Palette.accent)
         .sheet(item: $router.draft) { draft in
             ComposeView(draft: draft)
-                .zoomsOpen(from: draft.id == router.buttonDraftID ? Router.composeZoomID : nil)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.surface)
                 .composeSheetFrame()

@@ -64,7 +64,7 @@ struct InboxScreen: View {
                     .transition(.opacity)
                 }
             }
-            .animation(Motion.land, value: store.toast)
+            .animation(Motion.list, value: store.toast)
             .background {
                 if router.isSearching {
                     LinearGradient(
@@ -190,7 +190,7 @@ struct InboxScreen: View {
 
     private func compose() {
         if router.draft == nil {
-            router.composeFromButton()
+            router.draft = Draft()
         }
     }
 

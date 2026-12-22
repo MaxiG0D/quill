@@ -13,7 +13,6 @@ struct ThreadMessageCard: View {
                 message: message,
                 thread: thread,
                 isExpanded: isExpanded,
-                isStarred: thread.isStarred,
                 onToggle: toggle
             )
 

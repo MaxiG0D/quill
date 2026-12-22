@@ -60,7 +60,6 @@ struct ThreadScreen: View {
             }
         }
         .environment(\.closeThread, { dismiss() })
-        .zoomsOpen(from: threadID)
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
         .task(id: threadID) {
@@ -72,16 +71,10 @@ struct ThreadScreen: View {
     }
 
     private func file(_ id: MailThread.ID, trash: Bool) {
-        let store = store
-        close()
-        Task {
-            // The email shrinks back to its row, which is already on its way out as it lands.
-            try? await Task.sleep(for: .milliseconds(300))
-            if SwipeCoordinator.shared.leave(id, title: trash ? "Delete" : "Archive") { return }
-            withAnimation(Motion.list) {
-                if trash { store.trash(id) } else { store.archive(id) }
-            }
+        withAnimation(Motion.list) {
+            if trash { store.trash(id) } else { store.archive(id) }
         }
+        close()
     }
 
     private func close() {

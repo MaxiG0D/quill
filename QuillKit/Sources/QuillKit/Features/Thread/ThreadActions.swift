@@ -83,7 +83,6 @@ struct ThreadActions: View {
     }
 
     private func togglePin() {
-        if hasTriage, store.liftsPinnedRow { PinFlight.shared.begin(thread) }
         withAnimation(Motion.list) { store.togglePin(thread.id) }
     }
 

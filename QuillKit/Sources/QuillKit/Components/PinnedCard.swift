@@ -56,7 +56,6 @@ struct PinnedCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs + 2) {
                         if thread.isUnread {
                             UnreadMark()
-                                .transition(PopTransition(turn: -180))
                         }
                         Text(thread.sender?.displayName ?? "")
                             .textRole(.sender(unread: thread.isUnread))
@@ -78,7 +77,6 @@ struct PinnedCard: View {
                             .font(.caption)
                             .foregroundStyle(ink.mark)
                             .accessibilityLabel("Pinned")
-                            .dropsWhenPinned(thread.id)
                         ThreadStatus(thread: thread)
                             .fixedSize()
                     }

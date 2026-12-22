@@ -17,7 +17,7 @@ struct ThreadPane: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { ReadingSlab(tinted: thread != nil) }
-        .animation(Motion.land, value: thread?.id)
+        .animation(Motion.quick, value: thread?.id)
         .navigationTitle("")
         .toolbar {
             SplitToolbar(thread: thread, store: store, router: router)
@@ -25,7 +25,7 @@ struct ThreadPane: View {
         #else
         paneContent
             .background { ReadingSlab(tinted: thread != nil) }
-            .animation(Motion.land, value: thread?.id)
+            .animation(Motion.quick, value: thread?.id)
             .navigationTitle("")
             #if os(iOS)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
@@ -45,7 +45,7 @@ struct ThreadPane: View {
             if let thread {
                 ThreadDocument(thread: thread)
                     .id(thread.id)
-                    .transition(.asymmetric(insertion: .offset(y: 26).combined(with: .opacity), removal: .opacity))
+                    .transition(.opacity)
             } else {
                 AppMark(size: 88)
                     .opacity(0.5)

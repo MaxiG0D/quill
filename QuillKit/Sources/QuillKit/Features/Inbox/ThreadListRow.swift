@@ -28,9 +28,6 @@ struct ThreadListRow: View {
             }
         }
         .threadSwipeActions(thread, insets: EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m), onAccent: isPinned)
-        .opacity(isFlying ? 0 : 1)
-        .pinFlightRow(thread.id, isPinned: isPinned)
-        .zoomSource(thread.id, cornerRadius: Radius.large, fill: rowBackground)
         .listRowBackground(rowBackground)
         .listRowSeparatorTint(isPinned ? Palette.onFill.opacity(0.2) : Palette.separator)
         .contextMenu {
@@ -38,13 +35,7 @@ struct ThreadListRow: View {
         }
     }
 
-    /// Its email is still on the way up to it.
-    private var isFlying: Bool {
-        isPinned && PinFlight.shared.thread?.id == thread.id
-    }
-
     private var rowBackground: Color {
-        if isFlying { return .clear }
         if isPinned { return Palette.accentFill }
         return isBulkSelected ? Palette.accentTint : Palette.surface
     }
@@ -65,7 +56,6 @@ struct ThreadListRow: View {
 struct ThreadSwipeActions: ViewModifier {
     @Environment(MailStore.self) private var store
     @Environment(Router.self) private var router: Router?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let thread: MailThread
     let insets: EdgeInsets
@@ -151,7 +141,6 @@ struct ThreadSwipeActions: ViewModifier {
     }
 
     private func togglePin() {
-        if store.liftsPinnedRow, !reduceMotion { PinFlight.shared.begin(thread) }
         withAnimation(Motion.list) { store.togglePin(thread.id) }
     }
 
@@ -175,11 +164,6 @@ extension View {
 }
 
 extension MailStore {
-    /// Whether pinning moves a row to the top of the list being shown, as the Inbox does.
-    var liftsPinnedRow: Bool {
-        isInbox && !hasSearchQuery
-    }
-
     /// Whether archiving takes a thread out of the list being shown. A full swipe only slides the
     /// row away when it will leave; a label, Starred, Snoozed, Archive or Search keeps the thread in view.
     var archiveRemovesRow: Bool {
