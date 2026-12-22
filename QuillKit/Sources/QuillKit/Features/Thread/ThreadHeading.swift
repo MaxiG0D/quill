@@ -11,7 +11,6 @@ struct ThreadHeading: View {
             Text(thread.subject)
                 .textRole(.title)
                 .foregroundStyle(Palette.label)
-                .hopsOnArrival()
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("thread-heading")
