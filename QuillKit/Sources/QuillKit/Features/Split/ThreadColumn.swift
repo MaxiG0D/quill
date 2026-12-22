@@ -392,8 +392,8 @@ struct ThreadColumn: View {
         isFocused = true
     }
 
-    private func step(_ offset: Int) -> KeyPress.Result {
-        store.selectNeighbor(offset: offset)
+    private func step(_ offset: { Int($0) }) -> KeyPress.Result {
+        store.selectNeighbor(offset: { offset($0) })
         return .handled
     }
 }

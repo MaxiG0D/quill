@@ -12,7 +12,7 @@ struct NotificationSwitch: View {
             Text("New Mail")
                 .foregroundStyle(Palette.label)
             Spacer(minLength: Spacing.s)
-            Toggle("New Mail", isOn: Binding(get: { notifier.isOn }, set: change))
+            Toggle("New Mail", isOn: Binding(get: { notifier.isOn }, set: { change($0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(Palette.accent)

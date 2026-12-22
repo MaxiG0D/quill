@@ -11,7 +11,7 @@ struct DefaultMailSwitch: View {
             Text("Default Mail App")
                 .foregroundStyle(Palette.label)
             Spacer(minLength: Spacing.s)
-            Toggle("Default Mail App", isOn: Binding(get: { isDefault }, set: change))
+            Toggle("Default Mail App", isOn: Binding(get: { isDefault }, set: { change($0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(Palette.accent)

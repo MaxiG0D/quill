@@ -1156,7 +1156,7 @@ final class MailStore {
     }
 
     /// Moves the selection up or down the visible list.
-    func selectNeighbor(offset: Int) {
+    func selectNeighbor(offset: { Int($0) }) {
         let ids = orderedVisibleIDs
         guard !ids.isEmpty else { return }
         guard let current = selectedThreadID, let index = ids.firstIndex(of: current) else {
