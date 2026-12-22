@@ -24,6 +24,17 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # Two minutes in, a broken package stops here with the compiler's own words.
+      - name: Build the package
+        id: package
+        run: |
+          set -o pipefail
+          mkdir -p build
+          swift build --package-path QuillKit > build/package.log 2>&1 || {
+            grep -nE "error:|Stack dump|^[0-9]+\.|LLVM ERROR|Assertion failed" build/package.log | cut -c1-600 | sort -u | head -60
+            exit 1
+          }
+
       - name: Pick simulators
         run: |
           xcrun simctl list devices available -j > devices.json
@@ -53,7 +64,7 @@ jobs:
 
       # A film of the animations, cut into sheets of frames that can be looked at in the repository.
       - name: Film the motion on iPhone
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           set -o pipefail
           command -v ffmpeg > /dev/null || brew install --quiet ffmpeg > /dev/null
@@ -74,7 +85,7 @@ jobs:
           exit "${RESULT:-0}"
 
       - name: Screenshot on iPad
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -88,7 +99,7 @@ jobs:
             | tee build/ipad.log | xcbeautify --renderer github-actions
 
       - name: Test on Mac
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
           set -o pipefail
           mkdir -p build
@@ -103,7 +114,7 @@ jobs:
       # The formatter drops compiler errors that belong to a whole batch of files.
       - name: Show build errors
         if: failure()
-        run: grep -hE -A6 "error:" build/*.log | sort -u | head -80 || true
+        run: grep -hE -A6 "error:|Stack dump|While (evaluating|type-checking|silgen)|LLVM ERROR|Assertion failed" build/*.log | cut -c1-600 | sort -u | head -80 || true
 
       - name: Collect screenshots
         if: always()
