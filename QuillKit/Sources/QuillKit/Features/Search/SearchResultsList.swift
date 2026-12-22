@@ -61,6 +61,7 @@ struct SearchResultsList: View {
                         .hidesNavigationLinkIndicator()
                         .threadSwipeActions(result.thread, insets: EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m))
                         .zoomSource(result.id, cornerRadius: Radius.large, fill: Palette.surface)
+                        .listRowInsets(EdgeInsets())
                         .contextMenu {
                             ThreadActions(thread: result.thread)
                         }

@@ -17,7 +17,6 @@ struct ComposeButton: View {
                 .contentShape(.rect(cornerRadius: size * Radius.squircle, style: .continuous))
         }
         .buttonStyle(.pressable)
-        .zoomSource(Router.composeZoomID, cornerRadius: size * Radius.squircle, fill: Palette.warmFill)
         .help("New Message")
     }
 }

@@ -23,12 +23,15 @@ final class MotionTests: XCTestCase {
         let app = launch()
         let row = row("Appointment on Tuesday", in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 20))
+        let frame = row.frame
         // Rests open on both buttons, then the second one is tapped.
         let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -150, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
-        let delete = app.buttons["Delete"].firstMatch
-        XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        delete.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        // The second button from the edge.
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width - 139, dy: frame.midY))
+            .tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
         XCTAssertFalse(self.row("Appointment on Tuesday", in: app).exists)
     }

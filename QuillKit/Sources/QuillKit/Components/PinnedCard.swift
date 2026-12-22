@@ -78,7 +78,6 @@ struct PinnedCard: View {
                             .font(.caption)
                             .foregroundStyle(ink.mark)
                             .accessibilityLabel("Pinned")
-                            .dropsWhenPinned(thread.id)
                         ThreadStatus(thread: thread)
                             .fixedSize()
                     }

@@ -88,7 +88,7 @@ private struct SwipeRowModifier: ViewModifier {
     /// display frame, once released. No SwiftUI animation is involved, so nothing in the list can cut it short.
     @State private var motion = SwipeMotion(resting: 0.25)
     /// 0 normally; 1 once a removed row has folded its height away after sliding off.
-    @State private var fold = SwipeMotion(resting: 0.002)
+    @State private var fold = SwipeMotion(resting: 0.01)
     /// 0 while the actions share the space, 1 once the first one has taken it all.
     @State private var arm = ArmMotion()
     /// Re-renders the pills once the merge has settled, so their clock stops.
@@ -310,6 +310,8 @@ private struct SwipeRowModifier: ViewModifier {
     private func run(_ title: String) -> Bool {
         guard isEnabled else { return false }
         if isCommitting { return true }
+        // Nothing was showing, so the row leaves over its one action instead of a merge.
+        arm = .covering
         if let item = trailing.first(where: { $0.title == title }) {
             commit(item, sign: -1)
         } else if let item = leading.first(where: { $0.title == title }) {
@@ -507,6 +509,8 @@ struct ArmMotion: Hashable {
     private static let duration: Double = 0.42
     private static let bounce: Double = 0.22
     static let settleTime: Double = 0.9
+    /// Already stretched over the others.
+    static let covering = ArmMotion(from: 1, to: 1)
 
     func value(at date: Date) -> CGFloat {
         let t = date.timeIntervalSince(start)
@@ -560,7 +564,8 @@ private struct SwipeActionsLayer: View {
                 onTap: onTap
             )
         }
-        .opacity(abs(offset) > 0.5 ? 1 : 0)
+        // Gone before the row is: the last of the fold would leave a thin line.
+        .opacity(abs(offset) > 0.5 ? min(max((0.85 - collapse) / 0.3, 0), 1) : 0)
     }
 }
 

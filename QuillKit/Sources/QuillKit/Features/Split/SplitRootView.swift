@@ -132,7 +132,7 @@ struct SplitRootView: View {
 
     private func compose() {
         if router.draft == nil {
-            router.composeFromButton()
+            router.draft = Draft()
         }
     }
 

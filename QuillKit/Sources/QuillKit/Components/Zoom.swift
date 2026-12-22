@@ -1,18 +1,19 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// Ties what opens (an email, the composer) to the row or button it grows out of.
+    /// Ties an open email to the row it grows out of.
     @Entry var zoomNamespace: Namespace.ID?
 }
 
 extension View {
-    /// Marks the row or button that something grows out of and shrinks back into.
+    /// Marks the row that an email grows out of and shrinks back into.
+    /// It hides the list row settings under it, such as the insets, so set those after it.
     func zoomSource(_ id: String, cornerRadius: Double, fill: Color) -> some View {
         modifier(ZoomSource(id: id, cornerRadius: cornerRadius, fill: fill))
     }
 
-    /// Opens this screen out of its `zoomSource`. Without an id, or on the Mac, it opens the system's usual way.
-    func zoomsOpen(from id: String?) -> some View {
+    /// Opens this screen out of its `zoomSource`. On the Mac it opens the system's usual way.
+    func zoomsOpen(from id: String) -> some View {
         modifier(ZoomDestination(id: id))
     }
 }
@@ -44,11 +45,11 @@ private struct ZoomSource: ViewModifier {
 private struct ZoomDestination: ViewModifier {
     @Environment(\.zoomNamespace) private var namespace
 
-    let id: String?
+    let id: String
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if let namespace, let id {
+        if let namespace {
             content.navigationTransition(.zoom(sourceID: id, in: namespace))
         } else {
             content

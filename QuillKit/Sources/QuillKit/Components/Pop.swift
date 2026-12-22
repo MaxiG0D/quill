@@ -17,11 +17,6 @@ extension View {
     func starBurst(when isStarred: Bool, color: Color) -> some View {
         modifier(StarBurst(isStarred: isStarred, color: color))
     }
-
-    /// Eases content up into place as a screen opens, one piece after the other.
-    func rises(_ index: Int) -> some View {
-        modifier(Rise(index: index))
-    }
 }
 
 private struct StarBurst: ViewModifier {
@@ -91,20 +86,5 @@ private struct SparkRing: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { hasStarted = true }
-    }
-}
-
-private struct Rise: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hasRisen = false
-
-    let index: Int
-
-    func body(content: Content) -> some View {
-        content
-            .offset(y: hasRisen || reduceMotion ? 0 : 30)
-            .onAppear {
-                withAnimation(Motion.land.delay(0.06 + Double(min(index, 3)) * 0.045)) { hasRisen = true }
-            }
     }
 }

@@ -7,6 +7,12 @@ struct ThreadScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     let threadID: MailThread.ID
+    /// Archive or Delete, run once the email has shrunk back into its row.
+    @State private var filing: Filing?
+
+    private enum Filing: String {
+        case archive = "Archive", trash = "Delete"
+    }
 
     private var thread: MailThread? {
         store.thread(threadID)
@@ -20,7 +26,7 @@ struct ThreadScreen: View {
                     .toolbar {
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button("Archive", systemImage: "archivebox") {
-                                file(thread.id, trash: false)
+                                file(.archive)
                             }
                             .tint(Palette.accent)
                             .keyboardShortcut("e", modifiers: .command)
@@ -28,7 +34,7 @@ struct ThreadScreen: View {
                             MoveMenu(thread: thread, onFiled: close)
                                 .tint(Palette.accent)
                             Button("Delete", systemImage: "trash") {
-                                file(thread.id, trash: true)
+                                file(.trash)
                             }
                             .tint(Palette.destructive)
                             .keyboardShortcut(.delete, modifiers: .command)
@@ -66,20 +72,26 @@ struct ThreadScreen: View {
         .task(id: threadID) {
             store.markRead(threadID)
         }
+        .onDisappear(perform: finishFiling)
         .onChange(of: thread == nil) { _, missing in
             if missing { dismiss() }
         }
     }
 
-    private func file(_ id: MailThread.ID, trash: Bool) {
-        let store = store
+    private func file(_ filing: Filing) {
+        self.filing = filing
         close()
-        Task {
-            // The email shrinks back to its row, which is already on its way out as it lands.
-            try? await Task.sleep(for: .milliseconds(300))
-            if SwipeCoordinator.shared.leave(id, title: trash ? "Delete" : "Archive") { return }
-            withAnimation(Motion.list) {
-                if trash { store.trash(id) } else { store.archive(id) }
+    }
+
+    /// The row slides out of the list, so the two motions follow each other instead of overlapping.
+    private func finishFiling() {
+        guard let filing else { return }
+        self.filing = nil
+        if SwipeCoordinator.shared.leave(threadID, title: filing.rawValue) { return }
+        withAnimation(Motion.list) {
+            switch filing {
+            case .archive: store.archive(threadID)
+            case .trash: store.trash(threadID)
             }
         }
     }

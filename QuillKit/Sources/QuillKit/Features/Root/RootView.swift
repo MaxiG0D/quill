@@ -23,7 +23,6 @@ struct RootView: View {
     // In two halves, so the compiler can type-check each in time.
     var body: some View {
         presented
-            .overlay { PinFlightLayer() }
             .overlay { sentLetter }
             .environment(\.zoomNamespace, zoom)
             .onChange(of: store.account, initial: true) {
@@ -100,9 +99,8 @@ struct RootView: View {
             }
         }
         .tint(Palette.accent)
-        .sheet(item: $router.draft) { draft in
+        .sheet(item: $router.draft, onDismiss: router.releaseLetter) { draft in
             ComposeView(draft: draft)
-                .zoomsOpen(from: draft.id == router.buttonDraftID ? Router.composeZoomID : nil)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.surface)
                 .composeSheetFrame()

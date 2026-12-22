@@ -309,7 +309,7 @@ struct ComposeView: View {
     /// Closes the composer with its message flying off in an envelope.
     private func leave() {
         if !reduceMotion {
-            router?.sentLetter = SentLetter(subject: draft.subject)
+            router?.closingLetter = SentLetter(subject: draft.subject)
         }
         dismiss()
     }
