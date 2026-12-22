@@ -44,7 +44,8 @@ final class MotionTests: XCTestCase {
         app.buttons["Star"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1)
         self.row("Appointment on Tuesday", in: app).press(forDuration: 1)
-        app.buttons["Pin"].firstMatch.tap()
+        // Pinned rows carry a "Pin" mark of their own, which can't be tapped.
+        app.buttons.matching(identifier: "Pin").allElementsBoundByIndex.first(where: \.isHittable)?.tap()
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(self.row("Appointment on Tuesday", in: app).exists)
     }
