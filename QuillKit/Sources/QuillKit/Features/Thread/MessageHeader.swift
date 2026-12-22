@@ -71,6 +71,7 @@ struct MessageHeader: View {
         HStack(alignment: .center, spacing: Spacing.s) {
             Button(action: onToggle) {
                 MonogramAvatar(message.sender, size: .medium)
+                    .popsOnArrival()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Collapse message")

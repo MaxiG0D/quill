@@ -4,7 +4,9 @@ import SwiftUI
 struct ThreadConversation: View {
     let thread: MailThread
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expansion: MessageExpansion
+    @State private var hasArrived = false
 
     init(thread: MailThread) {
         self.thread = thread
@@ -17,7 +19,7 @@ struct ThreadConversation: View {
                 ThreadHeading(thread: thread)
                     .padding(.horizontal, Spacing.xxs)
                     .padding(.bottom, Spacing.xs)
-                ForEach(thread.messages) { message in
+                ForEach(Array(thread.messages.enumerated()), id: \.element.id) { index, message in
                     ThreadMessageCard(
                         message: message,
                         thread: thread,
@@ -25,6 +27,7 @@ struct ThreadConversation: View {
                     ) {
                         toggle(message)
                     }
+                    .arrives(index)
                 }
             }
             .padding(.horizontal, Spacing.m)
@@ -33,6 +36,8 @@ struct ThreadConversation: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .environment(\.hasArrived, hasArrived || reduceMotion)
+        .onAppear { hasArrived = true }
         .onChange(of: thread.messages.count) {
             withAnimation(Motion.expand) {
                 expansion.expandLatest(of: thread)
