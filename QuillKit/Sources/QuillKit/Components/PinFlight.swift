@@ -125,7 +125,8 @@ struct PinFlightLayer: View {
                     }
                     .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
                     .animation(.spring(duration: PinFlight.duration * 0.9, bounce: 0.14), value: flight.end)
-                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.08)), removal: .identity))
+                    // Solid from its first frame: a fade would show the list moving through it.
+                    .transition(.identity)
                     .id(thread.id)
             }
         }
