@@ -27,13 +27,16 @@ enum HTMLDocument {
             options: [.regularExpression, .caseInsensitive]
         )
         html = securePictures(in: html)
-        let colorScheme = darkAdapted && hasOwnDarkStyles(html) ? "light dark" : "light only"
+        let usesOwnDarkStyles = darkAdapted && hasOwnDarkStyles(html)
+        let colorScheme = usesOwnDarkStyles ? "light dark" : "light only"
+        // Marks a page for `adaptScript`, and keeps its message unseen until that has run.
+        let adapts = darkAdapted && !usesOwnDarkStyles ? " data-quill-adapt" : ""
         let paper = darkAdapted
             ? "html { background: #141a19; color: #e6e8e6; }"
             : "html { background: #fff; color: #1f1f1f; }"
         return """
         <!doctype html>
-        <html>
+        <html\(adapts)>
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -42,6 +45,7 @@ enum HTMLDocument {
         <style>
         \(paper)
         html { -webkit-text-size-adjust: 100%; }
+        html[data-quill-adapt]:not([data-quill-dark]) #quill-message { visibility: hidden; }
         body { margin: 0; padding: 0; font: -apple-system-body; overflow-wrap: break-word; }
         img { max-width: 100%; height: auto; }
         [data-quill-wide] { min-width: 0 !important; max-width: 100% !important; box-sizing: border-box !important; }
@@ -67,10 +71,12 @@ enum HTMLDocument {
     /// anything drawn over a background picture, whose text was chosen to read on it.
     ///
     /// Every color is read before any is written, so no change is read back as the original.
+    /// It runs as soon as the page is parsed, so its light original is never drawn.
     static let adaptScript = """
     (function () {
         var root = document.documentElement;
-        if (root.hasAttribute("data-quill-dark") || /light dark/.test((document.querySelector("meta[name=color-scheme]") || {}).content || "")) { return; }
+        // Half a page would leave the rest light, so it waits for all of it.
+        if (!root.hasAttribute("data-quill-adapt") || root.hasAttribute("data-quill-dark") || document.readyState === "loading") { return; }
         root.setAttribute("data-quill-dark", "");
         function parse(value) {
             var match = /rgba?\\(([^)]+)\\)/.exec(value);

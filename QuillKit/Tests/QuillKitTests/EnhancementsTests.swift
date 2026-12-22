@@ -298,10 +298,13 @@ struct EnhancementsTests {
         #expect(dark.contains("light only"))
         #expect(dark.contains("background: #141a19"))
         #expect(!dark.contains("filter"))
+        #expect(dark.contains("<html data-quill-adapt>"))
+        #expect(!light.contains("<html data-quill-adapt>"))
 
         let ownDark = "<style>@media (prefers-color-scheme: dark) { p { color: #eee } }</style><p>Hi</p>"
         #expect(HTMLDocument.page(for: ownDark, darkAdapted: true).contains("\"light dark\""))
         #expect(HTMLDocument.page(for: ownDark, darkAdapted: false).contains("\"light only\""))
+        #expect(!HTMLDocument.page(for: ownDark, darkAdapted: true).contains("<html data-quill-adapt>"))
         let nestedScheme = #"<meta name="color-scheme" content="light dark"><p>Hi</p>"#
         #expect(!HTMLDocument.page(for: nestedScheme).contains(#"content="light dark""#))
     }

@@ -31,6 +31,9 @@ struct MessageWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: HTMLDocument.adaptScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
         return configuration
     }
 
@@ -118,10 +121,8 @@ struct MessageWebView {
             coordinator.html = html
             coordinator.darkAdapted = darkAdapted
             coordinator.width = width
+            // The page on show stays until the new one can be drawn, so nothing blinks between them.
             coordinator.hasCommitted = false
-            if isReady {
-                isReady = false
-            }
             // The sender's own Dark Mode styles follow the view's appearance, not the app's.
             #if canImport(UIKit)
             view.overrideUserInterfaceStyle = darkAdapted ? .dark : .light
