@@ -13,13 +13,8 @@ struct ThreadDocument: View {
         _expansion = State(initialValue: MessageExpansion(thread: thread))
     }
 
-    /// Extra room above the heading at scroll start: below the bar and clear of the slab's
-    /// rounded top corners.
-    #if os(macOS)
-    private static let topClearance = 8.0
-    #else
+    /// Extra room above the heading at scroll start: below the bar and divider.
     private static let topClearance = 24.0
-    #endif
 
     var body: some View {
         ScrollView {
@@ -63,7 +58,9 @@ struct ThreadDocument: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentMargins(.top, Self.topClearance, for: .scrollContent)
+        #if !os(macOS)
         .scrollEdgeEffectStyle(.soft, for: .top)
+        #endif
         .onChange(of: thread.messages.count) {
             withAnimation(Motion.expand) {
                 expansion.expandLatest(of: thread)

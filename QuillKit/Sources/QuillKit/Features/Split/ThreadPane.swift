@@ -7,6 +7,40 @@ struct ThreadPane: View {
     @Environment(Router.self) private var router
 
     var body: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(Palette.separator.opacity(0.7))
+                .opacity(thread == nil ? 0 : 1)
+            paneContent
+                .clipped()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { ReadingSlab(tinted: thread != nil) }
+        .animation(Motion.quick, value: thread?.id)
+        .navigationTitle("")
+        .toolbar {
+            SplitToolbar(thread: thread, store: store, router: router)
+        }
+        #else
+        paneContent
+            .background { ReadingSlab(tinted: thread != nil) }
+            .animation(Motion.quick, value: thread?.id)
+            .navigationTitle("")
+            #if os(iOS)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            // Compose floats in the screen's bottom-right corner (see BottomRow); the thread's
+            // last lines scroll clear of it.
+            .contentMargins(.bottom, BottomRow.height, for: .scrollContent)
+            #endif
+            .toolbar {
+                SplitToolbar(thread: thread, store: store, router: router)
+            }
+        #endif
+    }
+
+    private var paneContent: some View {
         ZStack {
             if let thread {
                 ThreadDocument(thread: thread)
@@ -22,19 +56,6 @@ struct ThreadPane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { ReadingSlab(tinted: thread != nil) }
-        .animation(Motion.quick, value: thread?.id)
-        .navigationTitle("")
-        #if os(iOS)
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        // Compose floats in the screen's bottom-right corner (see BottomRow); the thread's
-        // last lines scroll clear of it.
-        .contentMargins(.bottom, BottomRow.height, for: .scrollContent)
-        #endif
-        .toolbar {
-            SplitToolbar(thread: thread, store: store, router: router)
-        }
     }
 
     private var thread: MailThread? {

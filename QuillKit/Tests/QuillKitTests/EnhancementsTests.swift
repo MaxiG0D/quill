@@ -49,6 +49,128 @@ struct EnhancementsTests {
         #expect(deferred.first?.mimeType == "image/jpeg")
     }
 
+    @Test func brandingImagesWithoutDispositionOrMislabeledAreExcludedFromAttachments() throws {
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47])
+        let html = #"""
+        <img src="CID:nesto_en@example">
+        <img src="cid:nesto_fr%40example">
+        <img src="images/banner.png">
+        """#
+        let json = """
+        {
+          "mimeType": "multipart/mixed",
+          "parts": [
+            {
+              "mimeType": "multipart/related",
+              "parts": [
+                {
+                  "mimeType": "text/html",
+                  "body": { "size": \(html.utf8.count), "data": "\(GmailFixture.base64URL(html))" }
+                },
+                {
+                  "partId": "0.1",
+                  "mimeType": "image/png",
+                  "filename": "nesto_en.png",
+                  "headers": [{ "name": "Content-ID", "value": "<nesto_en@example>" }],
+                  "body": { "size": 1024, "attachmentId": "att-en" }
+                },
+                {
+                  "partId": "0.2",
+                  "mimeType": "application/octet-stream",
+                  "filename": "nesto_fr.png",
+                  "headers": [
+                    { "name": "Content-Disposition", "value": "attachment; filename=\\"nesto_fr.png\\"" },
+                    { "name": "Content-ID", "value": "<nesto_fr@example>" }
+                  ],
+                  "body": { "size": 1024, "attachmentId": "att-fr" }
+                },
+                {
+                  "partId": "0.3",
+                  "mimeType": "image/png",
+                  "filename": "related_logo.png",
+                  "body": { "size": 512, "attachmentId": "att-related" }
+                },
+                {
+                  "partId": "0.4",
+                  "mimeType": "image/png",
+                  "filename": "banner.png",
+                  "headers": [{ "name": "Content-Location", "value": "images/banner.png" }],
+                  "body": { "size": 512, "attachmentId": "att-loc" }
+                },
+                {
+                  "partId": "0.5",
+                  "mimeType": "image/png",
+                  "filename": "explicit_related.png",
+                  "headers": [{ "name": "Content-Disposition", "value": "attachment; filename=\\"explicit_related.png\\"" }],
+                  "body": { "size": 4096, "attachmentId": "att-rel-doc" }
+                }
+              ]
+            },
+            {
+              "partId": "1",
+              "mimeType": "image/png",
+              "filename": "mixed_cid.png",
+              "headers": [{ "name": "Content-ID", "value": "<mixed_cid@example>" }],
+              "body": { "size": 512, "attachmentId": "att-mixed-cid" }
+            },
+            {
+              "partId": "2",
+              "mimeType": "application/pdf",
+              "filename": "contract.pdf",
+              "headers": [{ "name": "Content-Disposition", "value": "attachment; filename=\\"contract.pdf\\"" }],
+              "body": { "size": 8192, "attachmentId": "att-pdf" }
+            },
+            {
+              "partId": "3",
+              "mimeType": "image/png",
+              "filename": "real_photo.png",
+              "headers": [{ "name": "Content-Disposition", "value": "attachment; filename=\\"real_photo.png\\"" }],
+              "body": { "size": 16384, "attachmentId": "att-photo" }
+            },
+            {
+              "partId": "4",
+              "mimeType": "image/jpeg",
+              "filename": "apple_mail_inline.jpg",
+              "headers": [{ "name": "Content-Disposition", "value": "inline; filename=\\"apple_mail_inline.jpg\\"" }],
+              "body": { "size": 32768, "attachmentId": "att-apple-inline" }
+            },
+            {
+              "partId": "5",
+              "mimeType": "image/png",
+              "filename": "unreferenced_cid_attachment.png",
+              "headers": [
+                { "name": "Content-Disposition", "value": "attachment; filename=\\"unreferenced_cid_attachment.png\\"" },
+                { "name": "Content-ID", "value": "<unused@example>" }
+              ],
+              "body": { "size": 2048, "attachmentId": "att-unused-cid" }
+            }
+          ]
+        }
+        """
+        let part = try JSONDecoder().decode(GmailResource.Part.self, from: Data(json.utf8))
+
+        let attachments = MessageContent.attachments(of: part, messageID: "m-2")
+        #expect(attachments.map(\.filename) == [
+            "explicit_related.png",
+            "contract.pdf",
+            "real_photo.png",
+            "apple_mail_inline.jpg",
+            "unreferenced_cid_attachment.png"
+        ])
+
+        let inlineImages = MessageContent.inlineImages(of: part, messageID: "m-2")
+        #expect(inlineImages.map(\.contentID) == ["nesto_en@example", "nesto_fr@example", "mixed_cid@example", "unused@example"])
+        #expect(inlineImages.first(where: { $0.contentID == "nesto_fr@example" })?.mimeType == "image/png")
+
+        let dataURI = "data:image/png;base64,\(pngData.base64EncodedString())"
+        let replacedEN = MessageContent.replacingCID("nesto_en@example", with: dataURI, in: html)
+        #expect(replacedEN.contains(dataURI))
+        #expect(!replacedEN.localizedCaseInsensitiveContains("cid:nesto_en@example"))
+        let replacedFR = MessageContent.replacingCID("nesto_fr@example", with: dataURI, in: html)
+        #expect(replacedFR.contains(dataURI))
+        #expect(!replacedFR.localizedCaseInsensitiveContains("cid:nesto_fr%40example"))
+    }
+
     @Test func perMessageReplyReplyAllAndForwardTargetChosenMessage() throws {
         let store = Fixture.store()
         let thread = try #require(store.thread("lease-renewal"))
