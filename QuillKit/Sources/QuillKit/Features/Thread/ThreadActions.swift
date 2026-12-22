@@ -4,6 +4,7 @@ import SwiftUI
 struct ThreadActions: View {
     @Environment(MailStore.self) private var store
     @Environment(Router.self) private var router: Router?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let thread: MailThread
     /// False where Label and Move already have buttons of their own.
@@ -83,7 +84,13 @@ struct ThreadActions: View {
     }
 
     private func togglePin() {
-        withAnimation(Motion.list) { store.togglePin(thread.id) }
+        let toggle: @MainActor () -> Void = { withAnimation(Motion.list) { store.togglePin(thread.id) } }
+        if hasTriage, store.liftsPinnedRow, !reduceMotion {
+            // The row takes off once the menu it was opened from has closed.
+            PinFlight.shared.pin(thread, after: .milliseconds(280), toggle: toggle)
+        } else {
+            toggle()
+        }
     }
 
     private func toggleUnread() {

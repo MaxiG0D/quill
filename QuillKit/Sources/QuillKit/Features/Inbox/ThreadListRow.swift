@@ -7,6 +7,8 @@ struct ThreadListRow: View {
     let thread: MailThread
     var isPinned = false
 
+    static let insets = EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m)
+
     private var isBulkSelected: Bool {
         store.selectedThreadIDs.contains(thread.id)
     }
@@ -27,7 +29,8 @@ struct ThreadListRow: View {
                 .hidesNavigationLinkIndicator()
             }
         }
-        .threadSwipeActions(thread, insets: EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m), onAccent: isPinned)
+        .threadSwipeActions(thread, insets: Self.insets, onAccent: isPinned)
+        .pinFlightRow(thread.id, isPinned: isPinned)
         .zoomSource(thread.id, cornerRadius: Radius.large, fill: rowBackground)
         .listRowInsets(EdgeInsets())
         .listRowBackground(rowBackground)
@@ -47,6 +50,7 @@ struct ThreadListRow: View {
         if isPinned {
             PinnedCard(thread: thread)
                 .environment(\.isOnAccent, true)
+                .opacity(PinFlight.shared.isLifting(thread.id) ? 0 : 1)
         } else {
             MailRow(thread: thread, isSelected: isBulkSelected)
         }
@@ -58,6 +62,7 @@ struct ThreadListRow: View {
 struct ThreadSwipeActions: ViewModifier {
     @Environment(MailStore.self) private var store
     @Environment(Router.self) private var router: Router?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let thread: MailThread
     let insets: EdgeInsets
@@ -143,7 +148,12 @@ struct ThreadSwipeActions: ViewModifier {
     }
 
     private func togglePin() {
-        withAnimation(Motion.list) { store.togglePin(thread.id) }
+        let toggle: @MainActor () -> Void = { withAnimation(Motion.list) { store.togglePin(thread.id) } }
+        if store.liftsPinnedRow, !reduceMotion {
+            PinFlight.shared.pin(thread, toggle: toggle)
+        } else {
+            toggle()
+        }
     }
 
     private func toggleStar() {
@@ -166,6 +176,11 @@ extension View {
 }
 
 extension MailStore {
+    /// Whether pinning moves a row to the top of the list being shown, as the Inbox does.
+    var liftsPinnedRow: Bool {
+        isInbox && !hasSearchQuery
+    }
+
     /// Whether archiving takes a thread out of the list being shown. A full swipe only slides the
     /// row away when it will leave; a label, Starred, Snoozed, Archive or Search keeps the thread in view.
     var archiveRemovesRow: Bool {

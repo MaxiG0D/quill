@@ -23,6 +23,7 @@ struct RootView: View {
     // In two halves, so the compiler can type-check each in time.
     var body: some View {
         presented
+            .overlay { PinFlightLayer() }
             .overlay { sentLetter }
             .environment(\.zoomNamespace, zoom)
             .onChange(of: store.account, initial: true) {

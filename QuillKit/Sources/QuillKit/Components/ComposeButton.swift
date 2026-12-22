@@ -5,10 +5,16 @@ struct ComposeButton: View {
     var size = 54.0
     let action: () -> Void
 
+    @State private var taps = 0
+
     var body: some View {
-        Button(action: action) {
+        Button {
+            taps += 1
+            action()
+        } label: {
             Label("Compose", systemImage: "square.and.pencil")
                 .labelStyle(.iconOnly)
+                .symbolEffect(.bounce, value: taps)
                 .font(.system(size: size * 0.4, weight: .medium))
                 .foregroundStyle(Palette.onFill)
                 .frame(width: size, height: size)
