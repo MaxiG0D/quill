@@ -7,8 +7,6 @@ struct ThreadScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     let threadID: MailThread.ID
-    /// Archive or Delete, run once the email has shrunk back into its row.
-    @State private var filing: Filing?
 
     private enum Filing: String {
         case archive = "Archive", trash = "Delete"
@@ -72,26 +70,24 @@ struct ThreadScreen: View {
         .task(id: threadID) {
             store.markRead(threadID)
         }
-        .onDisappear(perform: finishFiling)
         .onChange(of: thread == nil) { _, missing in
             if missing { dismiss() }
         }
     }
 
+    /// The email shrinks into its row, and the row slides out of the list as soon as it lands.
     private func file(_ filing: Filing) {
-        self.filing = filing
+        let store = store
+        let id = threadID
         close()
-    }
-
-    /// The row slides out of the list, so the two motions follow each other instead of overlapping.
-    private func finishFiling() {
-        guard let filing else { return }
-        self.filing = nil
-        if SwipeCoordinator.shared.leave(threadID, title: filing.rawValue) { return }
-        withAnimation(Motion.list) {
-            switch filing {
-            case .archive: store.archive(threadID)
-            case .trash: store.trash(threadID)
+        Task {
+            try? await Task.sleep(for: .milliseconds(340))
+            if SwipeCoordinator.shared.leave(id, title: filing.rawValue) { return }
+            withAnimation(Motion.list) {
+                switch filing {
+                case .archive: store.archive(id)
+                case .trash: store.trash(id)
+                }
             }
         }
     }

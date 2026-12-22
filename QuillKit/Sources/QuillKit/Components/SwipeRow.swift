@@ -290,8 +290,8 @@ private struct SwipeRowModifier: ViewModifier {
     /// Opening carries a touch past the buttons and eases back onto them.
     private static let open = Spring(response: 0.4, dampingRatio: 0.84)
     /// A full swipe leaves at the flick's speed and keeps going.
-    private static let leave = Spring(response: 0.26, dampingRatio: 1)
-    private static let foldAway = Spring(response: 0.27, dampingRatio: 1)
+    private static let leave = Spring(response: 0.22, dampingRatio: 1)
+    private static let foldAway = Spring(response: 0.22, dampingRatio: 1)
     private static let restore = Spring(response: 0.44, dampingRatio: 0.92)
 
     /// Heads for a resting place. With no release speed the spring keeps whatever speed it already has,
@@ -340,7 +340,7 @@ private struct SwipeRowModifier: ViewModifier {
         motion.animate(to: sign * (width + Spacing.xs), spring: Self.leave, velocity: velocity)
         // The fold starts while the row is still leaving, so the two read as one motion.
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(95))
+            try? await Task.sleep(for: .milliseconds(70))
             // The list closes the last few points itself as it drops the row, so the gap never sits still.
             fold.animate(to: 1, spring: Self.foldAway, landsFlush: true, within: 0.08) {
                 item.action()

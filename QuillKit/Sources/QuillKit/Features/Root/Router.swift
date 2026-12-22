@@ -9,8 +9,6 @@ final class Router {
     var path: [MailThread.ID] = []
     /// The message being written. Setting it presents the composer.
     var draft: Draft?
-    /// The message just sent, until the composer has closed.
-    @ObservationIgnored var closingLetter: SentLetter?
     /// The message just sent, while its envelope flies off.
     var sentLetter: SentLetter?
     /// A message asked for while another was open, such as a mailto link. It opens once that one closes.
@@ -23,10 +21,12 @@ final class Router {
     var isShowingSettings = false
     var isSearching = false
 
-    /// Sends the envelope off once the composer is out of its way.
-    func releaseLetter() {
-        sentLetter = closingLetter
-        closingLetter = nil
+    /// Sends the envelope off as the closing composer clears the middle of the screen.
+    func release(_ letter: SentLetter) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(320))
+            sentLetter = letter
+        }
     }
 
     /// Opens the composer with `draft`, or keeps it for when the message being written closes.

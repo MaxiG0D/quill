@@ -99,7 +99,7 @@ struct RootView: View {
             }
         }
         .tint(Palette.accent)
-        .sheet(item: $router.draft, onDismiss: router.releaseLetter) { draft in
+        .sheet(item: $router.draft) { draft in
             ComposeView(draft: draft)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.surface)

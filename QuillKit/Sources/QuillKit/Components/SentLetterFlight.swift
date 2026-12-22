@@ -24,7 +24,7 @@ struct SentLetterFlight: View {
         var windUp = 0.0
     }
 
-    static let duration = 1.55
+    static let duration = 1.1
     fileprivate nonisolated static let size = CGSize(width: 210, height: 136)
 
     @State private var hasStarted = false
@@ -58,38 +58,38 @@ struct SentLetterFlight: View {
                     .opacity(pose.opacity)
             } keyframes: { _ in
                 KeyframeTrack(\.opacity) {
-                    LinearKeyframe(0, duration: 0.08)
-                    LinearKeyframe(1, duration: 0.12)
+                    LinearKeyframe(0, duration: 0.056)
+                    LinearKeyframe(1, duration: 0.084)
                 }
                 KeyframeTrack(\.rise) {
-                    LinearKeyframe(1, duration: 0.08)
-                    SpringKeyframe(0, duration: 0.42, spring: Spring(duration: 0.36, bounce: 0.2))
+                    LinearKeyframe(1, duration: 0.056)
+                    SpringKeyframe(0, duration: 0.294, spring: Spring(duration: 0.252, bounce: 0.2))
                 }
                 KeyframeTrack(\.letter) {
-                    LinearKeyframe(1, duration: 0.4)
-                    CubicKeyframe(0, duration: 0.2)
+                    LinearKeyframe(1, duration: 0.28)
+                    CubicKeyframe(0, duration: 0.14)
                 }
                 KeyframeTrack(\.flap) {
-                    LinearKeyframe(-1, duration: 0.56)
-                    CubicKeyframe(1, duration: 0.17)
+                    LinearKeyframe(-1, duration: 0.392)
+                    CubicKeyframe(1, duration: 0.119)
                 }
                 KeyframeTrack(\.squash) {
-                    LinearKeyframe(0, duration: 0.64)
-                    CubicKeyframe(1, duration: 0.09)
-                    CubicKeyframe(0, duration: 0.12)
+                    LinearKeyframe(0, duration: 0.448)
+                    CubicKeyframe(1, duration: 0.063)
+                    CubicKeyframe(0, duration: 0.084)
                 }
                 KeyframeTrack(\.seal) {
-                    LinearKeyframe(0, duration: 0.7)
-                    SpringKeyframe(1, duration: 0.2, spring: Spring(duration: 0.2, bounce: 0.35))
+                    LinearKeyframe(0, duration: 0.49)
+                    SpringKeyframe(1, duration: 0.14, spring: Spring(duration: 0.14, bounce: 0.35))
                 }
                 KeyframeTrack(\.windUp) {
-                    LinearKeyframe(0, duration: 0.86)
-                    CubicKeyframe(1, duration: 0.16)
-                    CubicKeyframe(0, duration: 0.2)
+                    LinearKeyframe(0, duration: 0.602)
+                    CubicKeyframe(1, duration: 0.112)
+                    CubicKeyframe(0, duration: 0.14)
                 }
                 KeyframeTrack(\.away) {
-                    LinearKeyframe(0, duration: 1.0)
-                    CubicKeyframe(1, duration: 0.45, startVelocity: 0, endVelocity: 3.4)
+                    LinearKeyframe(0, duration: 0.7)
+                    CubicKeyframe(1, duration: 0.315, startVelocity: 0, endVelocity: 3.4)
                 }
             }
     }
