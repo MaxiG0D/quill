@@ -19,6 +19,20 @@ final class MotionTests: XCTestCase {
         XCTAssertTrue(self.row("Appointment on Tuesday", in: app).waitForExistence(timeout: 5))
     }
 
+    func testOpeningEmailsFromTheList() throws {
+        let app = launch()
+        XCTAssertTrue(row("Appointment on Tuesday", in: app).waitForExistence(timeout: 20))
+        try XCTSkipUnless(app.buttons["Mailboxes"].exists, "The email opens beside the list here")
+        for subject in ["Saturday hike", "Appointment on Tuesday", "Lease renewal"] {
+            row(subject, in: app).tap()
+            XCTAssertTrue(app.staticTexts["thread-heading"].firstMatch.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1.5)
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(row("Appointment on Tuesday", in: app).waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
     func testDeleteBehindASwipeTakesTheRowOut() {
         let app = launch()
         let row = row("Appointment on Tuesday", in: app)
