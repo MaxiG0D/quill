@@ -37,7 +37,11 @@ struct ThreadConversation: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .environment(\.hasArrived, hasArrived || reduceMotion)
-        .onAppear { hasArrived = true }
+        .task {
+            // As the zoom lands. Opening an email keeps the app busy, and this also waits that out.
+            guard !hasArrived, (try? await Task.sleep(for: .milliseconds(160))) != nil else { return }
+            hasArrived = true
+        }
         .onChange(of: thread.messages.count) {
             withAnimation(Motion.expand) {
                 expansion.expandLatest(of: thread)
