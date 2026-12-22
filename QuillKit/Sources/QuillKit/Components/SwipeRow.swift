@@ -569,8 +569,8 @@ private struct SwipeActionsLayer: View {
                 onTap: onTap
             )
         }
-        // Gone before the row is: the last of the fold would leave a thin line.
-        .opacity(abs(offset) > 0.5 ? min(max((0.85 - collapse) / 0.3, 0), 1) : 0)
+        // Gone before the row is: the list lags the fold by a frame and would cut the pill's top off.
+        .opacity(abs(offset) > 0.5 ? min(max((0.6 - collapse) / 0.45, 0), 1) : 0)
     }
 }
 
