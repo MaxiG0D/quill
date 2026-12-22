@@ -115,7 +115,10 @@ struct MessageBody: View {
         .quickLookPreview($previewURL)
         .task(id: address) {
             guard let address else { place = nil; return }
+            let opened = ContinuousClock.now
             let found = await AddressPlaces.locate(address.full)
+            // Building a map holds up the screen, so it waits until the email has landed.
+            guard (try? await Task.sleep(until: opened + .milliseconds(800))) != nil else { return }
             withAnimation(Motion.quick) { place = found }
         }
     }
