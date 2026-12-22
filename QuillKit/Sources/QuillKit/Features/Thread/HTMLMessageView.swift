@@ -82,7 +82,7 @@ struct HTMLMessageView: View {
                 var updated = html
                 var changed = false
                 for image in inlineImages {
-                    guard updated.localizedCaseInsensitiveContains("cid:\(image.contentID)") else { continue }
+                    guard MessageContent.replacingCID(image.contentID, with: "", in: updated) != updated else { continue }
                     let proxy = Attachment(
                         id: "cid-\(image.messageID)-\(image.contentID)",
                         filename: image.contentID,
@@ -92,7 +92,7 @@ struct HTMLMessageView: View {
                     )
                     if let data = try? await store.attachmentData(for: proxy) {
                         let dataURI = "data:\(image.mimeType);base64,\(data.base64EncodedString())"
-                        updated = updated.replacing("cid:\(image.contentID)", with: dataURI)
+                        updated = MessageContent.replacingCID(image.contentID, with: dataURI, in: updated)
                         changed = true
                     }
                 }

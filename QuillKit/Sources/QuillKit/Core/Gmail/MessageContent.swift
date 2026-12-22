@@ -30,7 +30,7 @@ enum MessageContent {
         let embeddedData = embeddedInlineData(in: part)
         if !embeddedData.isEmpty {
             for (cid, dataURI) in embeddedData {
-                html = html.replacing("cid:\(cid)", with: dataURI)
+                html = replacingCID(cid, with: dataURI, in: html)
             }
         }
         return html
@@ -40,7 +40,7 @@ enum MessageContent {
     static func inlineImages(of part: GmailResource.Part?, messageID: String) -> [InlineImage] {
         guard let part else { return [] }
         var found: [InlineImage] = []
-        if let mimeType = part.mimeType?.lowercased(), mimeType.hasPrefix("image/"),
+        if let mimeType = inlineImageMIMEType(for: part),
            let cid = contentID(in: part),
            let attachmentID = part.body?.attachmentId {
             found.append(InlineImage(contentID: cid, messageID: messageID, attachmentID: attachmentID, mimeType: mimeType))
@@ -51,9 +51,22 @@ enum MessageContent {
         return found
     }
 
+    static func replacingCID(_ cid: String, with dataURI: String, in html: String) -> String {
+        var result = html.replacingOccurrences(of: "cid:\(cid)", with: dataURI, options: .caseInsensitive)
+        let encoded = cid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cid
+        if encoded != cid {
+            result = result.replacingOccurrences(of: "cid:\(encoded)", with: dataURI, options: .caseInsensitive)
+        }
+        let encodedAt = cid.replacingOccurrences(of: "@", with: "%40")
+        if encodedAt != cid && encodedAt != encoded {
+            result = result.replacingOccurrences(of: "cid:\(encodedAt)", with: dataURI, options: .caseInsensitive)
+        }
+        return result
+    }
+
     private static func embeddedInlineData(in part: GmailResource.Part) -> [String: String] {
         var found: [String: String] = [:]
-        if let mimeType = part.mimeType?.lowercased(), mimeType.hasPrefix("image/"),
+        if let mimeType = inlineImageMIMEType(for: part),
            let cid = contentID(in: part),
            let raw = part.body?.data,
            let data = Data(base64URLEncoded: raw) {
@@ -65,8 +78,32 @@ enum MessageContent {
         return found
     }
 
+    private static func headerValue(_ name: String, in part: GmailResource.Part) -> String? {
+        part.headers?.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.value
+    }
+
+    private static func inlineImageMIMEType(for part: GmailResource.Part) -> String? {
+        let raw = part.mimeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if raw.hasPrefix("image/") {
+            return raw
+        }
+        guard raw.isEmpty || raw == "application/octet-stream",
+              let filename = part.filename else {
+            return nil
+        }
+        return switch (filename as NSString).pathExtension.lowercased() {
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "gif": "image/gif"
+        case "webp": "image/webp"
+        case "heic": "image/heic"
+        case "svg": "image/svg+xml"
+        default: nil
+        }
+    }
+
     private static func contentID(in part: GmailResource.Part) -> String? {
-        guard let raw = part.headers?.first(where: { $0.name.caseInsensitiveCompare("Content-ID") == .orderedSame })?.value else {
+        guard let raw = headerValue("Content-ID", in: part) else {
             return nil
         }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -78,8 +115,21 @@ enum MessageContent {
 
     static func attachments(of part: GmailResource.Part?, messageID: String) -> [Attachment] {
         guard let part else { return [] }
+        let html = allHTML(in: part)
+        let cids = referencedCIDs(in: html)
+        return attachments(in: part, messageID: messageID, inRelated: false, referencedCIDs: cids, html: html)
+    }
+
+    private static func attachments(
+        in part: GmailResource.Part,
+        messageID: String,
+        inRelated: Bool,
+        referencedCIDs: Set<String>,
+        html: String
+    ) -> [Attachment] {
         var found: [Attachment] = []
-        if let filename = part.filename, !filename.isEmpty, part.body?.attachmentId != nil, !isInlineImage(part) {
+        if let filename = part.filename, !filename.isEmpty, part.body?.attachmentId != nil,
+           !isInlineResource(part, inRelated: inRelated, referencedCIDs: referencedCIDs, html: html) {
             found.append(
                 Attachment(
                     id: "\(messageID)/\(part.partId ?? filename)",
@@ -91,19 +141,70 @@ enum MessageContent {
                 )
             )
         }
+        let childInRelated = inRelated || part.mimeType?.lowercased() == "multipart/related"
         for child in part.parts ?? [] {
-            found += attachments(of: child, messageID: messageID)
+            found += attachments(in: child, messageID: messageID, inRelated: childInRelated, referencedCIDs: referencedCIDs, html: html)
         }
         return found
     }
 
-    /// True for images embedded inside the HTML body (such as signature logos) rather than attached files.
-    private static func isInlineImage(_ part: GmailResource.Part) -> Bool {
-        guard part.mimeType?.lowercased().hasPrefix("image/") == true else { return false }
-        let headers = part.headers ?? []
-        let disposition = headers.first { $0.name.caseInsensitiveCompare("Content-Disposition") == .orderedSame }?.value.lowercased()
-        let hasContentID = headers.contains { $0.name.caseInsensitiveCompare("Content-ID") == .orderedSame }
-        return disposition?.hasPrefix("inline") == true && hasContentID
+    private static func allHTML(in part: GmailResource.Part) -> String {
+        var chunks: [String] = []
+        let isFile = !(part.filename ?? "").isEmpty
+        if !isFile, part.mimeType?.lowercased() == "text/html", let text = decoded(part) {
+            chunks.append(text)
+        }
+        for child in part.parts ?? [] {
+            let childHTML = allHTML(in: child)
+            if !childHTML.isEmpty {
+                chunks.append(childHTML)
+            }
+        }
+        return chunks.joined(separator: "\n")
+    }
+
+    private static func referencedCIDs(in html: String) -> Set<String> {
+        var cids: Set<String> = []
+        for match in html.matches(of: #/(?i)cid:([^\s"'<>);]+)/#) {
+            let raw = String(match.1)
+            cids.insert(raw.lowercased())
+            if let decoded = raw.removingPercentEncoding {
+                cids.insert(decoded.lowercased())
+            }
+        }
+        return cids
+    }
+
+    /// True for images and resources embedded inside the HTML body (such as signature or branding logos)
+    /// rather than attached files.
+    private static func isInlineResource(
+        _ part: GmailResource.Part,
+        inRelated: Bool,
+        referencedCIDs: Set<String>,
+        html: String
+    ) -> Bool {
+        let cid = contentID(in: part)
+        if let cid,
+           referencedCIDs.contains(cid.lowercased()) || html.localizedCaseInsensitiveContains("cid:\(cid)") {
+            return true
+        }
+        guard inlineImageMIMEType(for: part) != nil else { return false }
+        let disposition = headerValue("Content-Disposition", in: part)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let isExplicitAttachment = disposition?.hasPrefix("attachment") == true
+        if cid != nil && !isExplicitAttachment {
+            return true
+        }
+        if inRelated && !isExplicitAttachment {
+            return true
+        }
+        if let location = headerValue("Content-Location", in: part)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !location.isEmpty,
+           html.localizedCaseInsensitiveContains(location) {
+            return true
+        }
+        return false
     }
 
     /// The first body part of a type, searching depth first and skipping attached files.

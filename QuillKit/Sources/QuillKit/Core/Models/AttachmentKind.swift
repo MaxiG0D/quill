@@ -16,7 +16,7 @@ enum AttachmentKind: String, Sendable, CaseIterable {
     var badge: String {
         switch self {
         case .pdf: "PDF"
-        case .image: "JPG"
+        case .image: "IMG"
         case .document: "DOC"
         case .file: "FILE"
         }

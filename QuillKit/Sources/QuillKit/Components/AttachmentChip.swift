@@ -28,7 +28,7 @@ struct AttachmentChip: View {
     private var chipBody: some View {
         HStack(spacing: isCompact ? Spacing.xxs + 2 : Spacing.xs) {
             ZStack {
-                AttachmentGlyph(kind: attachment.kind, size: isCompact ? 20 : 26)
+                AttachmentGlyph(kind: attachment.kind, badge: attachment.badge, size: isCompact ? 20 : 26)
                     .opacity(isLoading ? 0.25 : 1)
                 if isLoading {
                     ProgressView()
