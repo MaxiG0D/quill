@@ -8,7 +8,7 @@ struct SentLetter: Identifiable, Equatable {
 
 /// The sent message dropping into an envelope, which closes and flies off.
 struct SentLetterFlight: View {
-    private struct Pose {
+    fileprivate struct Pose {
         /// 1 below the resting place, 0 at rest.
         var rise = 1.0
         var opacity = 0.0
@@ -25,7 +25,7 @@ struct SentLetterFlight: View {
     }
 
     static let duration = 1.55
-    private static let size = CGSize(width: 210, height: 136)
+    fileprivate nonisolated static let size = CGSize(width: 210, height: 136)
 
     @State private var hasStarted = false
 
@@ -46,7 +46,7 @@ struct SentLetterFlight: View {
             .frame(width: Self.size.width, height: Self.size.height)
             .keyframeAnimator(initialValue: Pose(), trigger: hasStarted) { base, pose in
                 base
-                    .overlay { artwork(pose) }
+                    .overlay { Artwork(pose: pose, letter: letter) }
                     .scaleEffect(x: 1 + pose.squash * 0.04, y: 1 - pose.squash * 0.05)
                     .scaleEffect((1 - 0.3 * pose.rise) * (1 - 0.55 * pose.away))
                     .rotationEffect(.degrees(-9 * pose.windUp + 24 * pose.away))
@@ -93,8 +93,13 @@ struct SentLetterFlight: View {
                 }
             }
     }
+}
 
-    private func artwork(_ pose: Pose) -> some View {
+private struct Artwork: View {
+    let pose: SentLetterFlight.Pose
+    let letter: SentLetter
+
+    var body: some View {
         ZStack(alignment: .top) {
             // The open flap stands behind the letter.
             if pose.flap < 0 { flap(pose.flap) }
@@ -116,13 +121,13 @@ struct SentLetterFlight: View {
                 .opacity(min(pose.seal * 2, 1))
                 .offset(y: 68)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: SentLetterFlight.size.width, height: SentLetterFlight.size.height)
     }
 
     private func flap(_ fold: Double) -> some View {
         SealedFlap()
             .fill(fold < 0 ? Palette.envelopeInside : Palette.envelopeFlap)
-            .frame(width: Self.size.width - 6, height: 84)
+            .frame(width: SentLetterFlight.size.width - 6, height: 84)
             .scaleEffect(y: fold, anchor: .top)
             .offset(y: 4)
     }
