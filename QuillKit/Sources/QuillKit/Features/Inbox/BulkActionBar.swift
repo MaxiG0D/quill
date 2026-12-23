@@ -3,24 +3,33 @@ import SwiftUI
 /// Floating bar shown when multiple threads are selected for bulk triage.
 struct BulkActionBar: View {
     @Environment(MailStore.self) private var store
+    private let buttonSize = 44.0
 
     var body: some View {
         let ids = Array(store.selectedThreadIDs)
         let hasUnread = ids.contains { store.thread($0)?.isUnread == true }
         let hasUnstarred = ids.contains { store.thread($0)?.isStarred == false }
 
-        HStack(spacing: Spacing.s) {
-            Text("\(ids.count) selected")
-                .textRole(.meta)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.label)
-                .padding(.leading, Spacing.xs)
-            Spacer(minLength: Spacing.xs)
+        HStack(spacing: 0) {
+            // One line always: the number alone when the words do not fit.
+            ViewThatFits(in: .horizontal) {
+                Text("\(ids.count) selected")
+                Text(ids.count, format: .number)
+            }
+            .lineLimit(1)
+            .textRole(.meta)
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.label)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(ids.count) selected")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.xs)
+
             IconButton(
                 hasUnread ? "Mark Read" : "Mark Unread",
                 systemImage: hasUnread ? "envelope.open" : "envelope.badge",
-                width: 36,
-                height: 36
+                width: buttonSize,
+                height: buttonSize
             ) {
                 withAnimation(Motion.quick) { store.markUnread(ids, isUnread: !hasUnread) }
             }
@@ -30,15 +39,15 @@ struct BulkActionBar: View {
             IconButton(
                 hasUnstarred ? "Star" : "Remove Star",
                 systemImage: hasUnstarred ? "star" : "star.slash",
-                width: 36,
-                height: 36
+                width: buttonSize,
+                height: buttonSize
             ) {
                 withAnimation(Motion.quick) { store.setStarred(ids, isStarred: hasUnstarred) }
             }
             .foregroundStyle(Palette.warm)
             .disabled(ids.isEmpty)
 
-            IconButton("Archive", systemImage: "archivebox", width: 36, height: 36) {
+            IconButton("Archive", systemImage: "archivebox", width: buttonSize, height: buttonSize) {
                 withAnimation(Motion.list) {
                     store.archive(ids)
                     store.clearSelection()
@@ -47,7 +56,7 @@ struct BulkActionBar: View {
             .foregroundStyle(Palette.accent)
             .disabled(ids.isEmpty)
 
-            IconButton("Delete", systemImage: "trash", width: 36, height: 36) {
+            IconButton("Delete", systemImage: "trash", width: buttonSize, height: buttonSize) {
                 withAnimation(Motion.list) { store.trash(ids) }
             }
             .foregroundStyle(Palette.destructive)
@@ -60,10 +69,12 @@ struct BulkActionBar: View {
             .fontWeight(.semibold)
             .foregroundStyle(Palette.secondaryLabel)
             .buttonStyle(.plain)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, Spacing.xs)
         }
         .padding(.horizontal, Spacing.s)
-        .padding(.vertical, Spacing.xs)
+        .padding(.vertical, Spacing.xxs)
         .background(Palette.surface, in: .capsule)
         .overlay {
             Capsule().strokeBorder(Palette.separator, lineWidth: 1)
