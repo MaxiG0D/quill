@@ -203,6 +203,8 @@ final class AccountSession {
             await openAccount(auth: accountAuth, archiveFilename: archiveFilename)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // Closing the sign-in page is a choice, not a failure.
+        } catch where error.isCancellation {
+            // Cancelled, not failed.
         } catch {
             alert = error.isConnectionProblem ? MailStore.offlineMessage : error.localizedDescription
         }

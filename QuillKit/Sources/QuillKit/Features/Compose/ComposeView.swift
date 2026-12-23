@@ -426,12 +426,13 @@ struct ComposeView: View {
                             data: data
                         )
                     )
+                } catch where error.isCancellation {
                 } catch {
                     errorMessage = error.localizedDescription
                 }
             }
         case .failure(let error):
-            errorMessage = error.localizedDescription
+            if !error.isCancellation { errorMessage = error.localizedDescription }
         }
     }
 
@@ -456,6 +457,7 @@ struct ComposeView: View {
                 draft.attachments.append(
                     Attachment(filename: name, byteCount: data.count, mimeType: mimeType, data: data)
                 )
+            } catch where error.isCancellation {
             } catch {
                 errorMessage = error.localizedDescription
             }

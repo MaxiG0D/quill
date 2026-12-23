@@ -2,6 +2,14 @@ import Foundation
 import Network
 
 extension Error {
+    /// The work was cancelled (a screen went away, a newer request replaced it). Never a failure
+    /// to tell anyone about; whoever cancelled it decides whether it needs doing again.
+    var isCancellation: Bool {
+        if self is CancellationError { return true }
+        let error = self as NSError
+        return error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
+    }
+
     /// The device could not reach the network for now: no signal, a tunnel, a switch between
     /// Wi-Fi and cellular, a dropped or stale connection. Never worth alarming anyone over.
     var isConnectionProblem: Bool {
@@ -20,7 +28,7 @@ extension URLError {
         switch code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
              .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed, .dataNotAllowed,
-             .internationalRoamingOff, .callIsActive, .cancelled, .resourceUnavailable:
+             .internationalRoamingOff, .callIsActive, .resourceUnavailable:
             true
         default:
             false

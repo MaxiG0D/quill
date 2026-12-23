@@ -368,6 +368,11 @@ final class MailStore {
             Self.log.info("Mail service is rate limited; trying again later")
             syncProgress = syncProgress ?? 0
             continueLoading(isWaitingLonger: true)
+        } catch where error.isCancellation {
+            // Cancelled because a screen went away or a newer fetch took over: nothing failed,
+            // so no alert and no failed screen, and the fetch is simply tried again soon.
+            Self.log.info("Sync cancelled; trying again shortly")
+            continueLoading(isWaitingLonger: false)
         } catch where error.isConnectionProblem {
             // A dropped connection is not news: whatever is on screen stays and the fetch is
             // tried again, here and when the network returns.
@@ -404,7 +409,7 @@ final class MailStore {
 
     /// Tells the person about a failure, except a lost sign-in: that one opens the sign-in screen.
     func report(_ error: any Error) {
-        guard (error as? GoogleAuthError) != .signedOut else { return }
+        guard !error.isCancellation, (error as? GoogleAuthError) != .signedOut else { return }
         alert = Self.describe(error)
     }
 
@@ -1081,6 +1086,10 @@ final class MailStore {
                         try await Task.sleep(for: .seconds(tries * 3))
                     }
                 }
+            } catch where error.isCancellation {
+                // The change never reached the service, so it is sent again rather than lost.
+                guard mutationGenerations[id] == generation else { return }
+                report(change, for: id, rollback: rollback)
             } catch {
                 if let rollback,
                    mutationGenerations[id] == generation,
