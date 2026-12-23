@@ -35,6 +35,10 @@ final class MailStore {
     private(set) var recentSearches: [String] = []
     private(set) var searchResults: [SearchResult] = []
     private(set) var isSearching = false
+    /// True while older results are being added below the ones shown.
+    private(set) var isLoadingMoreResults = false
+    /// True when Gmail has more results for the current search.
+    private(set) var hasMoreSearchResults = false
     /// Pagination state for the active mailbox or label.
     private(set) var hasMoreThreads = false
     private(set) var isLoadingMore = false
@@ -62,6 +66,12 @@ final class MailStore {
     /// Thread IDs matched by the mail service for the current search query, kept even when
     /// Gmail matched text outside the local preview (such as an HTML body or email address).
     private var remoteSearchIDs: Set<MailThread.ID> = []
+    /// Results the service sent that are not part of the mailbox on the device, so a refresh keeps them.
+    private var searchOnly: [MailThread.ID: MailThread] = [:]
+    private var nextSearchToken: String?
+    private var searchIndex = SearchIndex()
+    /// How many of the first results are filled in with their whole conversation without being opened.
+    private static let prefilledResults = 8
     private var pendingMutations: [MailThread.ID: Task<Void, Never>] = [:]
     private var mutationGenerations: [MailThread.ID: Int] = [:]
     private var pendingRemovals: Set<MailThread.ID> = []
@@ -454,6 +464,12 @@ final class MailStore {
             }
         }
         threads = incoming
+        if !searchOnly.isEmpty {
+            let have = Set(threads.map(\.id))
+            threads += searchOnly.values.filter {
+                !have.contains($0.id) && !pendingRemovals.contains($0.id) && locallyRemovedEpochs[$0.id] == nil
+            }
+        }
         if !mutatedDuringFetch && !hasPendingEdits, let total = snapshot.inboxUnread {
             // A new count from Gmail: it already includes everything read or received so far.
             let now = self.now
@@ -473,6 +489,7 @@ final class MailStore {
 
     private func noteMutation(for id: MailThread.ID, removed: Bool = false) {
         mutationEpoch += 1
+        searchOnly[id] = nil
         if removed {
             locallyRemovedEpochs[id] = mutationEpoch
             mutatedThreadEpochs[id] = nil
@@ -535,6 +552,13 @@ final class MailStore {
     /// Marks a thread read when it is opened, and clears a returned-snooze badge once read.
     func markRead(_ id: MailThread.ID) {
         guard let thread = thread(id) else { return }
+        // A search result is filled in first, so reading it does not overwrite the whole conversation.
+        if thread.isPartial {
+            Task {
+                if await completeThreads([id]) { markRead(id) }
+            }
+            return
+        }
         if thread.isUnread {
             commit(.setUnread(false), to: id, cue: nil)
         }
@@ -1293,33 +1317,54 @@ final class MailStore {
 
     func setSearchFilter(_ filter: InboxFilter) {
         searchFilter = filter
-        refreshSearchResults()
+        search()
     }
 
     /// Shows matches from loaded mail at once, then merges in what the service finds.
     func search() {
         searchTask?.cancel()
         remoteSearchIDs = []
+        searchOnly = [:]
+        nextSearchToken = nil
+        hasMoreSearchResults = false
+        isLoadingMoreResults = false
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         refreshSearchResults()
-        guard !query.isEmpty else {
+        guard query.count >= 2 else {
             isSearching = false
             return
         }
 
         isSearching = true
+        // With nothing on screen yet, asking right away is worth more than saving a request.
+        let wait = Duration.milliseconds(searchResults.isEmpty ? 120 : 250)
+        let gmailQuery = SearchQuery(query).gmailQuery(query, filter: searchFilter)
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
-            let remote = (try? await service.search(query)) ?? []
+            let page = try? await service.search(gmailQuery, after: nil)
             guard !Task.isCancelled else { return }
 
-            // Older mail the service found joins the mailbox, so a result can be opened and filed.
-            let known = Set(threads.map(\.id))
-            threads += remote.filter { !known.contains($0.id) }
-            remoteSearchIDs = Set(remote.map(\.id))
-            refreshSearchResults()
+            nextSearchToken = page?.nextPageToken
+            hasMoreSearchResults = page?.nextPageToken != nil
+            if let page { absorb(page.threads) }
             isSearching = false
+        }
+    }
+
+    /// Adds the next page of results below the ones shown.
+    func loadMoreSearchResults() {
+        guard let token = nextSearchToken, !isSearching, !isLoadingMoreResults, hasSearchQuery else { return }
+        isLoadingMoreResults = true
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let gmailQuery = SearchQuery(query).gmailQuery(query, filter: searchFilter)
+        searchTask = Task {
+            let page = try? await service.search(gmailQuery, after: token)
+            guard !Task.isCancelled else { return }
+            isLoadingMoreResults = false
+            nextSearchToken = page?.nextPageToken
+            hasMoreSearchResults = page?.nextPageToken != nil
+            if let page { absorb(page.threads) }
         }
     }
 
@@ -1328,8 +1373,39 @@ final class MailStore {
         searchQuery = ""
         searchFilter = .all
         remoteSearchIDs = []
+        searchOnly = [:]
+        nextSearchToken = nil
+        hasMoreSearchResults = false
+        isLoadingMoreResults = false
         searchResults = []
         isSearching = false
+    }
+
+    /// Older mail the service found joins the mailbox, so a result can be opened and filed.
+    private func absorb(_ found: [MailThread]) {
+        let known = Set(threads.map(\.id))
+        for thread in found where !known.contains(thread.id) {
+            threads.append(thread)
+            searchOnly[thread.id] = thread
+        }
+        remoteSearchIDs.formUnion(found.map(\.id))
+        refreshSearchResults()
+
+        let ids = found.filter(\.isPartial).prefix(Self.prefilledResults).map(\.id)
+        if !ids.isEmpty {
+            Task { await completeThreads(Array(ids)) }
+        }
+    }
+
+    /// Replaces summary-only search results with their whole conversations. True when none is left partial.
+    @discardableResult
+    func completeThreads(_ ids: [MailThread.ID]) async -> Bool {
+        let partial = ids.filter { thread($0)?.isPartial == true }
+        guard !partial.isEmpty else { return true }
+        let epoch = mutationEpoch
+        guard let snapshot = try? await service.fetchThreads(partial) else { return false }
+        adopt(snapshot, fetchedBefore: epoch)
+        return partial.allSatisfy { thread($0)?.isPartial != true }
     }
 
     /// Keeps `searchResults` in step with local edits, active search filter, and remote matches.
@@ -1346,7 +1422,7 @@ final class MailStore {
             }
             return
         }
-        var results = MailSearch.results(for: query, in: threads)
+        var results = MailSearch.results(for: query, in: threads, index: &searchIndex)
         let localIDs = Set(results.map(\.id))
         // Keep remote service matches even when Gmail matched outside the local snippet/subject.
         let remoteExtras = threads
@@ -1356,7 +1432,7 @@ final class MailStore {
         if searchFilter != .all {
             results = results.filter { searchFilter.matches($0.thread) }
         }
-        results.sort { $0.thread.date > $1.thread.date }
+        results.sort(by: SearchResult.isOrderedBefore)
         searchResults = results
     }
 }

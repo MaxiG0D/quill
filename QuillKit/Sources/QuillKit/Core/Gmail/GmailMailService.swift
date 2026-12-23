@@ -28,11 +28,13 @@ actor GmailMailService: MailService {
     private static let labelLimit = 50
     /// How many opened labels are kept up to date. The least recently opened drop off.
     private static let watchLimit = 20
-    private static let searchLimit = 25
+    private static let searchLimit = 20
     /// How many threads one refresh fetches. A full thread costs up to 60 of the 6,000
     /// quota units Gmail allows an account each minute, so this leaves room to spare.
     private static let passLimit = 40
     private static let concurrentFetches = 4
+    /// Summaries are small and cheap, so more of them run at once.
+    private static let concurrentSummaries = 10
 
     init(api: GmailAPI, file: MailArchiveFile? = .standard) {
         self.api = api
@@ -503,24 +505,27 @@ actor GmailMailService: MailService {
     }
 
     func search(_ query: String) async throws -> [MailThread] {
-        let references = try await api.threadReferences(query: query, limit: Self.searchLimit)
+        try await search(query, after: nil).threads
+    }
+
+    func search(_ query: String, after pageToken: String?) async throws -> SearchPage {
+        let page = try await api.threadReferencePage(query: query, pageToken: pageToken, limit: Self.searchLimit)
         let known = stored()
         let mapper = GmailMapper(
             account: known?.account ?? Contact(name: "", email: ""),
             labels: known?.labels ?? []
         )
-        let missing = references.map(\.id).filter { known?.thread($0) == nil }
-        let fetched = try await threads(missing, mapper: mapper).threads
-        if !fetched.isEmpty {
-            update { archive in
-                for (id, mapped) in fetched {
-                    archive.anchors[id] = mapped.anchor
-                }
-            }
+        // Threads already on the device are used as they are. The rest arrive as headers and
+        // Gmail's summary, and are filled in when opened.
+        let missing = page.threads.map(\.id).filter { known?.thread($0) == nil }
+        let fetched = try await threads(missing, mapper: mapper, summaryOnly: true).threads
+        let found = page.threads.compactMap { reference -> MailThread? in
+            if let kept = known?.thread(reference.id) { return kept }
+            guard var summary = fetched[reference.id]?.thread else { return nil }
+            summary.isPartial = true
+            return summary
         }
-        return references.compactMap { reference in
-            known?.thread(reference.id) ?? fetched[reference.id]?.thread
-        }
+        return SearchPage(threads: found, nextPageToken: page.nextPageToken)
     }
 
     func watch(_ selection: MailboxSelection) async -> Bool {
@@ -641,7 +646,7 @@ actor GmailMailService: MailService {
 
     /// Fetches threads a few at a time, in the order given. When Gmail's allowance runs
     /// out, the fetch stops and returns what it has.
-    private func threads(_ ids: [String], mapper: GmailMapper) async throws -> Pass {
+    private func threads(_ ids: [String], mapper: GmailMapper, summaryOnly: Bool = false) async throws -> Pass {
         let api = api
         return try await withThrowingTaskGroup(of: Fetched.self) { group in
             var pass = Pass()
@@ -655,14 +660,14 @@ actor GmailMailService: MailService {
 
             var running = 0
             for id in ids where !pass.wasCutShort {
-                if running == Self.concurrentFetches, let result = try await group.next() {
+                if running == (summaryOnly ? Self.concurrentSummaries : Self.concurrentFetches), let result = try await group.next() {
                     running -= 1
                     record(result)
                     if pass.wasCutShort { break }
                 }
                 group.addTask {
                     do {
-                        let resource = try await api.thread(id)
+                        let resource = try await api.thread(id, summaryOnly: summaryOnly)
                         return mapper.thread(from: resource).map(Fetched.thread) ?? .skipped(id)
                     } catch GmailError.status(404, _) {
                         return .missing(id)

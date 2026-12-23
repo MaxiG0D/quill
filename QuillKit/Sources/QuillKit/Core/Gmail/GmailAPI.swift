@@ -141,8 +141,16 @@ struct GmailAPI: Sendable {
         return (list.threads ?? [], list.nextPageToken)
     }
 
-    func thread(_ id: String) async throws -> GmailResource.Thread {
-        try await call(Self.mail + "threads/\(id)", query: [URLQueryItem(name: "format", value: "full")])
+    /// A thread with every message. With `summaryOnly`, just the headers search shows and Gmail's
+    /// one-line summary, which costs a sixth of the quota and downloads a fraction of the bytes.
+    func thread(_ id: String, summaryOnly: Bool = false) async throws -> GmailResource.Thread {
+        var items = [URLQueryItem(name: "format", value: summaryOnly ? "metadata" : "full")]
+        if summaryOnly {
+            for header in ["From", "To", "Cc", "Subject", "Date", "Message-ID", "References", "List-Unsubscribe", "List-Unsubscribe-Post"] {
+                items.append(URLQueryItem(name: "metadataHeaders", value: header))
+            }
+        }
+        return try await call(Self.mail + "threads/\(id)", query: items)
     }
 
     /// Downloads raw attachment bytes for a message part.

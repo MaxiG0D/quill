@@ -18,6 +18,9 @@ struct MailThread: Identifiable, Hashable, Codable, Sendable {
     /// The inbox tabs Gmail filed its messages under. Empty means Primary.
     /// Nil for a copy kept from before tabs existed, which is fetched again.
     var categories: Set<InboxCategory>?
+    /// True for a search result that carries only headers and Gmail's summary. It is filled in
+    /// with the whole conversation when it is opened, and in the background for the first results.
+    var isPartial = false
 
     init(
         id: String = UUID().uuidString,

@@ -4,8 +4,9 @@ import Foundation
 enum TextMatcher {
     private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
+    /// The words worth marking: plain words and the values of `from:`, `to:` and `subject:`.
     static func terms(in query: String) -> [String] {
-        query.split(whereSeparator: \.isWhitespace).map(String.init)
+        SearchQuery(query).highlights
     }
 
     /// Every range in `text` that matches one of the query's words, in order, without overlaps.

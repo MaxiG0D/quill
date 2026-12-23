@@ -353,11 +353,16 @@ struct ThreadColumn: View {
             ThreadColumnRow(thread: result.thread, query: store.searchQuery, excerpt: result.excerpt, onFocus: focusList)
                 .id(result.id)
         }
-        if store.isSearching {
+        if store.isSearching || store.isLoadingMoreResults {
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, minHeight: Metrics.target)
                 .plainColumnRow()
+        } else if store.hasMoreSearchResults {
+            Color.clear
+                .frame(height: 1)
+                .plainColumnRow()
+                .onAppear { store.loadMoreSearchResults() }
         }
     }
 

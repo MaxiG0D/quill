@@ -12,6 +12,9 @@ protocol MailService: Sendable {
     func apply(_ change: ThreadChange, to ids: [MailThread.ID]) async throws
     func send(_ draft: Draft) async throws
     func search(_ query: String) async throws -> [MailThread]
+    /// One page of results. Threads the service only summarized are marked `isPartial`.
+    /// `pageToken` continues an earlier page.
+    func search(_ query: String, after pageToken: String?) async throws -> SearchPage
     /// Makes a label's or mailbox's own mail part of every snapshot from now on, however
     /// old it is. True when the next snapshot will hold more because of it.
     func watch(_ selection: MailboxSelection) async -> Bool
@@ -44,7 +47,17 @@ protocol MailService: Sendable {
     func deleteLabel(_ id: MailLabel.ID) async throws
 }
 
+/// One page of search results and where the next one starts, when there is one.
+struct SearchPage: Sendable {
+    var threads: [MailThread]
+    var nextPageToken: String?
+}
+
 extension MailService {
+    func search(_ query: String, after pageToken: String?) async throws -> SearchPage {
+        guard pageToken == nil else { return SearchPage(threads: [], nextPageToken: nil) }
+        return SearchPage(threads: try await search(query), nextPageToken: nil)
+    }
     func cachedSnapshot() async -> MailSnapshot? { nil }
     func watch(_ selection: MailboxSelection) async -> Bool { false }
     func fetchThread(_ id: MailThread.ID) async throws -> MailSnapshot? { nil }

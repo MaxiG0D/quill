@@ -67,11 +67,49 @@ struct LogicTests {
         #expect(TextMatcher.excerpt(of: "Lease first", around: "lease") == "Lease first")
     }
 
-    @Test func searchReturnsTheMockupResultsNewestFirst() {
+    @Test func searchReturnsTheMockupResultsBestFirstThenNewest() {
         let results = MailSearch.results(for: "lease", in: Fixture.snapshot.threads)
-        #expect(results.map(\.id) == [
+        #expect(Set(results.map(\.id)) == [
             "lease-renewal", "lease-questions", "lease-scan", "lease-unit", "lease-draft", "movers"
         ])
+        #expect(results.sorted(by: SearchResult.isOrderedBefore).map(\.id) == results.map(\.id))
+    }
+
+    @Test func searchRanksSubjectAndWordStartsFirst() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        func thread(_ id: String, subject: String, body: String, age: Double) -> MailThread {
+            MailThread(
+                id: id,
+                subject: subject,
+                messages: [Message(sender: Contact(name: "Sam", email: "sam@example.com"), date: day.addingTimeInterval(-age), body: body)]
+            )
+        }
+        let threads = [
+            thread("body", subject: "Hello", body: "the invoice is attached", age: 0),
+            thread("inside", subject: "Reinvoiced", body: "-", age: 10),
+            thread("subject", subject: "Invoice 42", body: "-", age: 20),
+        ]
+        #expect(MailSearch.results(for: "inv", in: threads).map(\.id) == ["subject", "inside", "body"])
+    }
+
+    @Test func searchUnderstandsGmailOperators() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        let amazon = MailThread(id: "a", subject: "Your order", messages: [
+            Message(sender: Contact(name: "Amazon", email: "orders@amazon.com"), date: day, body: "Shipped"),
+        ], isUnread: true)
+        let friend = MailThread(id: "f", subject: "Order of events", messages: [
+            Message(sender: Contact(name: "Sam", email: "sam@example.com"), date: day, body: "Dinner"),
+        ])
+        let threads = [amazon, friend]
+        #expect(MailSearch.results(for: "from:amazon", in: threads).map(\.id) == ["a"])
+        #expect(MailSearch.results(for: "order is:unread", in: threads).map(\.id) == ["a"])
+        #expect(MailSearch.results(for: "subject:events", in: threads).map(\.id) == ["f"])
+        #expect(MailSearch.results(for: "\"order of\"", in: threads).map(\.id) == ["f"])
+        #expect(MailSearch.results(for: "has:attachment", in: threads).isEmpty)
+        #expect(MailSearch.results(for: "from:", in: threads).isEmpty)
+        let query = SearchQuery("from:amazon has:attachment label:work")
+        #expect(query.from == ["amazon"] && query.hasAttachment && query.terms.isEmpty)
+        #expect(query.gmailQuery("a b", filter: .unread) == "a b is:unread")
     }
 
     @Test func searchSkipsTrashAndEmptyQueries() {

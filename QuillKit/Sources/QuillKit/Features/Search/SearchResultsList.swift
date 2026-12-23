@@ -66,10 +66,15 @@ struct SearchResultsList: View {
                             ThreadActions(thread: result.thread)
                         }
                     }
-                    if store.isSearching {
+                    if store.isSearching || store.isLoadingMoreResults {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: Metrics.target)
                             .listRowSeparator(.hidden, edges: .bottom)
+                    } else if store.hasMoreSearchResults {
+                        Color.clear
+                            .frame(height: 1)
+                            .listRowSeparator(.hidden)
+                            .onAppear { store.loadMoreSearchResults() }
                     }
                 }
                 .listRowBackground(Palette.surface)
@@ -91,7 +96,7 @@ struct SearchResultsList: View {
             }
         }
         .animation(Motion.list, value: store.searchResults)
-        .animation(Motion.quick, value: store.isSearching)
+        .animation(Motion.quick, value: store.isSearching || store.isLoadingMoreResults)
     }
 
     private var filterChips: some View {

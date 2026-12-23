@@ -69,6 +69,9 @@ struct Message: Identifiable, Hashable, Codable, Sendable {
         if html != nil, let snippet, !snippet.isEmpty {
             return snippet
         }
+        if body.isEmpty, let snippet, !snippet.isEmpty {
+            return snippet
+        }
         var lines = body.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
