@@ -3,7 +3,7 @@ import SwiftUI
 /// Floating bar shown when multiple threads are selected for bulk triage.
 struct BulkActionBar: View {
     @Environment(MailStore.self) private var store
-    private let buttonSize = 44.0
+    private let buttonSize = 36.0
 
     var body: some View {
         let ids = Array(store.selectedThreadIDs)
@@ -23,7 +23,7 @@ struct BulkActionBar: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(ids.count) selected")
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Spacing.xs)
+            .padding(.leading, Spacing.xxs)
 
             IconButton(
                 hasUnread ? "Mark Read" : "Mark Unread",
@@ -71,7 +71,8 @@ struct BulkActionBar: View {
             .buttonStyle(.plain)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, Spacing.xs)
+            .padding(.leading, Spacing.xxs)
+            .padding(.trailing, Spacing.xs)
         }
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, Spacing.xxs)
