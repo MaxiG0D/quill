@@ -1084,12 +1084,12 @@ final class MailStore {
                         // Signal returns within moments in most tunnels and handovers.
                         tries += 1
                         try await Task.sleep(for: .seconds(tries * 3))
+                    } catch let error where error.isCancellation && tries < 3 {
+                        // Nothing was wrong with the change, so it goes again at once, in its turn.
+                        tries += 1
+                        try await Task.sleep(for: .milliseconds(tries * 100))
                     }
                 }
-            } catch where error.isCancellation {
-                // The change never reached the service, so it is sent again rather than lost.
-                guard mutationGenerations[id] == generation else { return }
-                report(change, for: id, rollback: rollback)
             } catch {
                 if let rollback,
                    mutationGenerations[id] == generation,
