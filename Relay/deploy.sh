@@ -3,6 +3,7 @@
 # Safe to run again: every step updates what is already there.
 #
 #   Relay/deploy.sh .secrets/AuthKey_ABC123DEFG.p8
+#   KEY_ID=ABC123DEFG Relay/deploy.sh        # no key file: keeps the key already stored
 #
 # Needs gcloud, signed in to an account that owns the project, and billing on the project.
 set -euo pipefail
@@ -18,8 +19,11 @@ SECRET="apns-key"
 AUDIENCE="quill-relay"
 QUEUE="activities"
 
-KEY_FILE="${1:?Pass the path to the push key, AuthKey_<key ID>.p8}"
-KEY_ID="${KEY_ID:-$(basename "$KEY_FILE" .p8 | sed 's/^AuthKey_//')}"
+KEY_FILE="${1:-}"
+if [ -n "$KEY_FILE" ]; then
+  KEY_ID="${KEY_ID:-$(basename "$KEY_FILE" .p8 | sed 's/^AuthKey_//')}"
+fi
+[ -n "${KEY_ID:-}" ] || { echo "Pass the path to the push key (AuthKey_<key ID>.p8), or set KEY_ID to keep the stored one." >&2; exit 1; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CLIENT_ID="$(sed -n 's/.*googleClientID = "\(.*\)".*/\1/p' "$ROOT/App/Configuration.swift")"
 [ -n "$CLIENT_ID" ] || { echo "No Google client ID in App/Configuration.swift" >&2; exit 1; }
@@ -43,8 +47,13 @@ done
 g firestore databases describe --database="(default)" > /dev/null 2>&1 \
   || g firestore databases create --database="(default)" --location=nam5
 
-g secrets describe "$SECRET" > /dev/null 2>&1 || g secrets create "$SECRET" --replication-policy=automatic
-g secrets versions add "$SECRET" --data-file="$KEY_FILE" > /dev/null
+if [ -n "$KEY_FILE" ]; then
+  g secrets describe "$SECRET" > /dev/null 2>&1 || g secrets create "$SECRET" --replication-policy=automatic
+  g secrets versions add "$SECRET" --data-file="$KEY_FILE" > /dev/null
+else
+  [ -n "$(g secrets versions list "$SECRET" --filter="state=ENABLED" --limit=1 --format='value(name)' 2>/dev/null)" ] \
+    || { echo "No enabled version of '$SECRET' is stored. Pass the .p8 file." >&2; exit 1; }
+fi
 
 for account in "$SERVICE" quill-pubsub; do
   g iam service-accounts describe "$account@$PROJECT.iam.gserviceaccount.com" > /dev/null 2>&1 \
