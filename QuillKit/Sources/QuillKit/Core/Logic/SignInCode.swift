@@ -27,6 +27,11 @@ struct SignInCode: Hashable, Sendable {
         #"\b(?:order|invoice|tracking|ticket|case|account|reference|ref|phone|call|amount|total|receipt|zip)\s*(?:no\.?|number|#)?\W*$"#
     )
 
+    /// A number that starts a street address (1600 Amphitheatre Parkway) is not a code.
+    private static let street = regex(
+        #"^\s+(?:[\p{L}.'-]+\s+){0,3}(?:street|st|avenue|ave|road|rd|parkway|pkwy|boulevard|blvd|drive|dr|lane|ln|way|court|ct|place|pl|suite|rue|chemin|allée|impasse)\b"#
+    )
+
     /// The first sign-in code in `text`, or nil when there is none.
     static func find(in text: String) -> SignInCode? {
         let whole = NSRange(text.startIndex..., in: text)
@@ -37,6 +42,7 @@ struct SignInCode: Hashable, Sendable {
 
             let before = String(text[..<range.lowerBound].suffix(60))
             let after = String(text[range.upperBound...].prefix(25))
+            if matches(street, String(text[range.upperBound...].prefix(40))) { continue }
             if matches(notACode, String(before.suffix(24))) { continue }
             if matches(receipt, String(before.suffix(40))) || matches(receipt, String(after.prefix(20))) { continue }
             if matches(keyword, before) || matches(keyword, after) {

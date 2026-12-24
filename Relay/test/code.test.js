@@ -15,6 +15,8 @@ const found = [
   ["Call 555-1234 to verify your visit", null],
   ["Your package arrives 2024-11-17", null],
   ["Welcome to Quill", null],
+  ["Keep track of your Google Account data. Security notice. © 2026 Google LLC, 1600 Amphitheatre Parkway, Mountain View, CA 94043 USA", null],
+  ["Your code is 1600 Amphitheatre Parkway", null],
   ["Purchase receipt. Authorization code: CU4WAS. OPUS card 329 323 7775. Payment via Apple Pay #### #### #### 7550", null],
   ["Code de vérification : 482913", "482913"],
   ["Votre code de sécurité est 4829 1356", "48291356"],

@@ -153,6 +153,7 @@ struct SignInCodeTests {
         "Call 555-1234 to verify your visit",
         "Your package arrives 2024-11-17",
         "Welcome to Quill",
+        "Keep track of your Google Account data. Security notice. © 2026 Google LLC, 1600 Amphitheatre Parkway, Mountain View, CA 94043 USA",
         "Purchase receipt. Authorization code: CU4WAS. OPUS card 329 323 7775. Payment via Apple Pay #### #### #### 7550"
     ])
     func ignoresEverythingElse(text: String) {
